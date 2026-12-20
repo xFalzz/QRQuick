@@ -115,7 +115,9 @@ export const DESIGN_PRESETS = [
 ];
 
 function svgToDataUrl(svg) {
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    const encoded =
+        typeof btoa === "function" ? btoa(svg) : Buffer.from(svg, "utf8").toString("base64");
+    return `data:image/svg+xml;base64,${encoded}`;
 }
 
 export const BUILTIN_LOGO_PRESETS = [

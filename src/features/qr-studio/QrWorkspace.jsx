@@ -399,6 +399,13 @@ export default function QrWorkspace({
             setGeneratedValue(item.encodedValue);
         }
         notify("success", pick("Loaded QR code into Studio.", "QR code berhasil dimuat ke Studio."));
+        if (typeof document !== "undefined") {
+            const prefersReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+            document.getElementById("studio")?.scrollIntoView({
+                behavior: prefersReduced ? "auto" : "smooth",
+                block: "start",
+            });
+        }
     };
 
     const handleOpenTracking = (shortCode) => {

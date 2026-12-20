@@ -517,8 +517,8 @@ export default function QrisWorkspace() {
             </div>
 
             {/* Right Standee Live Proof */}
-            <aside className="proof-frame h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 lg:sticky lg:top-20">
-                <div className="lg:max-h-[calc(100dvh-7.5rem)] lg:overflow-y-auto lg:pr-1">
+            <aside className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs lg:sticky lg:top-20">
+                <div className="proof-scroll lg:max-h-[calc(100dvh-6.25rem)] lg:overflow-y-auto lg:pr-1">
                     <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                         {pick("Standee Print Proof", "Pratinjau Cetak Standee")}
                     </h2>

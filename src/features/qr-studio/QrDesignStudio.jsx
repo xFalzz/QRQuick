@@ -57,25 +57,48 @@ function ColorInput({ id, label, value, onChange, disabled = false }) {
 }
 
 /**
- * Downscales and rasterizes uploaded logo images to a safe <=256px PNG data URL via offscreen canvas.
- * Eliminates SVG script/XSS injection and prevents multi-MB localStorage quota overflow.
+ * Downscales and rasterizes uploaded logo images to a safe <=384px PNG data URL via offscreen canvas.
+ * Eliminates SVG script/XSS injection, keeps exports sharp up to 2048px, and avoids localStorage quota overflow.
  */
 async function rasterizeLogoFile(file) {
-    const bitmap = await createImageBitmap(file);
-    try {
-        const maxDim = 256;
-        const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-        const w = Math.max(1, Math.round(bitmap.width * scale));
-        const h = Math.max(1, Math.round(bitmap.height * scale));
+    const maxDim = 384;
+    const drawToPng = (source, width, height) => {
+        const scale = Math.min(1, maxDim / Math.max(width, height));
+        const w = Math.max(1, Math.round(width * scale));
+        const h = Math.max(1, Math.round(height * scale));
         const canvas = document.createElement("canvas");
         canvas.width = w;
         canvas.height = h;
         const ctx = canvas.getContext("2d");
         ctx.clearRect(0, 0, w, h);
-        ctx.drawImage(bitmap, 0, 0, w, h);
+        ctx.drawImage(source, 0, 0, w, h);
         return canvas.toDataURL("image/png");
+    };
+
+    if (typeof createImageBitmap === "function") {
+        try {
+            const bitmap = await createImageBitmap(file);
+            try {
+                return drawToPng(bitmap, bitmap.width, bitmap.height);
+            } finally {
+                bitmap.close();
+            }
+        } catch {
+            // Fall through to HTMLImageElement decoder for edge-case JPEGs/WEBPs
+        }
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = () => reject(new Error("Image decode failed"));
+            img.src = objectUrl;
+        });
+        return drawToPng(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
     } finally {
-        bitmap.close();
+        URL.revokeObjectURL(objectUrl);
     }
 }
 
@@ -88,8 +111,9 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
         event.target.value = "";
         if (!file) return;
 
-        const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
-        if (!allowedTypes.includes(file.type)) {
+        const allowedTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
+        const hasAllowedExt = /\.(png|jpe?g|webp)$/i.test(file.name || "");
+        if (!allowedTypes.includes(file.type) && !(file.type === "" && hasAllowedExt)) {
             onLogoError(
                 pick(
                     "Upload a PNG, JPG, or WEBP logo image (SVG upload is disabled for export security).",
@@ -355,7 +379,22 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                         </div>
 
                         {design.logoDataUrl ? (
-                            <div className="space-y-1 pt-1">
+                            <div className="space-y-2 pt-1">
+                                {design.logoPresetId === "custom" ? (
+                                    <div className="flex items-center gap-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5">
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                            src={design.logoDataUrl}
+                                            alt={pick("Uploaded custom logo", "Logo kustom terunggah")}
+                                            width={28}
+                                            height={28}
+                                            className="h-7 w-7 rounded border border-[var(--border-hairline)] bg-white object-contain p-0.5"
+                                        />
+                                        <span className="text-xs font-medium text-[var(--ink-primary)]">
+                                            {pick("Custom logo active (ECC locked to H)", "Logo kustom aktif (ECC otomatis H)")}
+                                        </span>
+                                    </div>
+                                ) : null}
                                 <div className="flex items-center justify-between">
                                     <label htmlFor="design-logo-size" className="text-xs font-medium text-[var(--ink-secondary)]">
                                         {pick("Logo size (kept under 40% for safe scanning)", "Ukuran logo (dijaga di bawah 40% agar tetap terbaca)")}

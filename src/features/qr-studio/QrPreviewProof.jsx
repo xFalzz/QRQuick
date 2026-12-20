@@ -22,9 +22,62 @@ import { triggerBlobDownload } from "@/lib/utils";
 import { useLang } from "@/components/LanguageProvider";
 
 const SAMPLE_DATA = "https://qrquicks.vercel.app/";
+const RASTERIZED_LOGO_CACHE = new Map();
 
-function buildQrOptions(size, data, design) {
-    const ecc = design.logoDataUrl ? "H" : design.errorCorrection || "M";
+/**
+ * Validates and normalizes any center logo into a reliable PNG data URL for canvas rendering.
+ * Rasterizing SVG data URLs avoids nested SVG-in-IMG quirks across WebKit/Chromium while
+ * saveAsBlob: false keeps qr-code-styling fully compliant with strict connect-src 'self' CSP.
+ */
+async function resolveCanvasLogoDataUrl(logoDataUrl) {
+    if (!logoDataUrl) return "";
+    if (RASTERIZED_LOGO_CACHE.has(logoDataUrl)) {
+        return RASTERIZED_LOGO_CACHE.get(logoDataUrl);
+    }
+
+    const img = new Image();
+    if (!logoDataUrl.startsWith("data:")) {
+        img.crossOrigin = "anonymous";
+    }
+
+    await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error("Logo image failed to load."));
+        img.src = logoDataUrl;
+    });
+
+    const natW = img.naturalWidth || img.width || 256;
+    const natH = img.naturalHeight || img.height || 256;
+    if (natW <= 0 || natH <= 0) {
+        throw new Error("Logo image has invalid dimensions.");
+    }
+
+    let resolved = logoDataUrl;
+    if (logoDataUrl.startsWith("data:image/svg+xml")) {
+        const target = 512;
+        const scale = target / Math.max(natW, natH);
+        const w = Math.max(1, Math.round(natW * scale));
+        const h = Math.max(1, Math.round(natH * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolved = canvas.toDataURL("image/png");
+    }
+
+    if (RASTERIZED_LOGO_CACHE.size > 24) {
+        RASTERIZED_LOGO_CACHE.clear();
+    }
+    RASTERIZED_LOGO_CACHE.set(logoDataUrl, resolved);
+    return resolved;
+}
+
+function buildQrOptions(size, data, design, overrideLogoUrl) {
+    const activeLogo = overrideLogoUrl !== undefined ? overrideLogoUrl : design.logoDataUrl;
+    const isDataUri = typeof activeLogo === "string" && activeLogo.startsWith("data:");
+    const ecc = activeLogo ? "H" : design.errorCorrection || "M";
     return {
         width: size,
         height: size,
@@ -49,9 +102,10 @@ function buildQrOptions(size, data, design) {
         backgroundOptions: {
             color: design.transparentBg ? "transparent" : design.bgColor,
         },
-        image: design.logoDataUrl || undefined,
+        image: activeLogo || undefined,
         imageOptions: {
-            crossOrigin: "anonymous",
+            saveAsBlob: false,
+            crossOrigin: isDataUri ? undefined : "anonymous",
             hideBackgroundDots: true,
             imageSize: design.logoSize || 0.34,
             margin: Math.max(4, Math.round(size * 0.02)),
@@ -71,7 +125,11 @@ function drawRoundedRect(ctx, x, y, width, height, radius) {
 }
 
 async function renderFramedBlob(QRCodeStyling, data, design, size, mimeType) {
-    const qr = new QRCodeStyling(buildQrOptions(size, data, design));
+    let canvasLogo = "";
+    if (design.logoDataUrl) {
+        canvasLogo = await resolveCanvasLogoDataUrl(design.logoDataUrl);
+    }
+    const qr = new QRCodeStyling(buildQrOptions(size, data, design, canvasLogo));
     const rawBlob = await qr.getRawData("png");
     if (!rawBlob) throw new Error("Failed to render QR canvas.");
 
@@ -160,6 +218,13 @@ export default function QrPreviewProof({
     const qrInstanceRef = useRef(null);
     const qrClassRef = useRef(null);
     const timersRef = useRef([]);
+    const onNotifyRef = useRef(onNotify);
+    const pickRef = useRef(pick);
+
+    useEffect(() => {
+        onNotifyRef.current = onNotify;
+        pickRef.current = pick;
+    }, [onNotify, pick]);
 
     const [qrReady, setQrReady] = useState(false);
     const [exportSize, setExportSize] = useState(1024);
@@ -169,7 +234,7 @@ export default function QrPreviewProof({
     const [copiedToken, setCopiedToken] = useState(false);
 
     const effectiveValue = hasActiveData ? encodedValue : SAMPLE_DATA;
-    const verifyFingerprint = `${effectiveValue}|${design.dotsColor}|${design.bgColor}|${design.cornerColor}|${design.dotType}|${design.cornerType}|${design.transparentBg}|${design.errorCorrection}|${design.logoDataUrl ? design.logoSize : ""}`;
+    const verifyFingerprint = `${effectiveValue}|${design.dotsColor}|${design.bgColor}|${design.cornerColor}|${design.dotType}|${design.cornerType}|${design.transparentBg}|${design.errorCorrection}|${design.margin}|${design.logoPresetId || "none"}|${design.logoDataUrl ? `${design.logoDataUrl.length}:${design.logoSize}` : ""}`;
 
     const [scanVerify, setScanVerify] = useState({ state: "idle", forKey: "" });
     const activeScanVerify =
@@ -200,71 +265,95 @@ export default function QrPreviewProof({
         [design, encodedValue, hasActiveData, lang],
     );
 
-    // Initialize QRCodeStyling client-side once and flip qrReady so pending handoffs sync immediately
+    // Load QRCodeStyling module client-side once
     useEffect(() => {
         let cancelled = false;
         import("qr-code-styling").then(({ default: QRCodeStyling }) => {
-            if (cancelled || !qrContainerRef.current) return;
+            if (cancelled) return;
             qrClassRef.current = QRCodeStyling;
-            const instance = new QRCodeStyling(buildQrOptions(232, effectiveValue, design));
-            qrInstanceRef.current = instance;
-            qrContainerRef.current.replaceChildren();
-            instance.append(qrContainerRef.current);
             setQrReady(true);
         });
 
         return () => {
             cancelled = true;
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Update live QR proof when value, design, or qrReady changes + verify via jsQR
+    // Render live QR proof offscreen first then swap atomically (zero white flicker) + verify via jsQR
     useEffect(() => {
-        if (!qrReady) return;
-        const instance = qrInstanceRef.current;
-        if (!instance) return;
-
-        instance.update(buildQrOptions(232, effectiveValue, design));
-
-        if (!hasActiveData) {
-            return;
-        }
+        if (!qrReady || !qrClassRef.current || !qrContainerRef.current) return;
+        const QRCodeStyling = qrClassRef.current;
 
         let cancelled = false;
-        const timer = setTimeout(async () => {
-            try {
-                const [{ default: jsQR }, rawBlob] = await Promise.all([
-                    import("jsqr"),
-                    instance.getRawData("png"),
-                ]);
-                if (cancelled || !rawBlob) return;
-                const bitmap = await createImageBitmap(rawBlob);
-                const c = document.createElement("canvas");
-                c.width = bitmap.width;
-                c.height = bitmap.height;
-                const ctx = c.getContext("2d");
-                ctx.fillStyle = "#ffffff";
-                ctx.fillRect(0, 0, c.width, c.height);
-                ctx.drawImage(bitmap, 0, 0);
-                bitmap.close();
-                const imgData = ctx.getImageData(0, 0, c.width, c.height);
-                const decoded = jsQR(imgData.data, imgData.width, imgData.height);
+        let verifyTimer = null;
 
-                if (cancelled) return;
-                if (decoded && decoded.data === effectiveValue) {
-                    setScanVerify({ state: "verified", forKey: verifyFingerprint });
-                } else {
-                    setScanVerify({ state: "warn", forKey: verifyFingerprint });
+        const renderLiveProof = async () => {
+            let safeLogo = "";
+            if (design.logoDataUrl) {
+                try {
+                    safeLogo = await resolveCanvasLogoDataUrl(design.logoDataUrl);
+                } catch {
+                    safeLogo = "";
+                    if (!cancelled) {
+                        onNotifyRef.current(
+                            "error",
+                            pickRef.current(
+                                "Could not decode center logo image. Rendering QR without logo.",
+                                "Gagal memuat gambar logo tengah. QR tetap ditampilkan tanpa logo.",
+                            ),
+                        );
+                    }
                 }
-            } catch {
-                if (!cancelled) setScanVerify({ state: "idle", forKey: "" });
             }
-        }, 280);
+            if (cancelled) return;
+
+            const nextInstance = new QRCodeStyling(buildQrOptions(224, effectiveValue, design, safeLogo));
+            const rawBlob = await nextInstance.getRawData("png");
+            if (cancelled || !qrContainerRef.current) return;
+
+            qrInstanceRef.current = nextInstance;
+            qrContainerRef.current.replaceChildren();
+            nextInstance.append(qrContainerRef.current);
+
+            if (!hasActiveData || !rawBlob) {
+                return;
+            }
+
+            verifyTimer = setTimeout(async () => {
+                try {
+                    const { default: jsQR } = await import("jsqr");
+                    if (cancelled) return;
+                    const bitmap = await createImageBitmap(rawBlob);
+                    const c = document.createElement("canvas");
+                    c.width = bitmap.width;
+                    c.height = bitmap.height;
+                    const ctx = c.getContext("2d");
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillRect(0, 0, c.width, c.height);
+                    ctx.drawImage(bitmap, 0, 0);
+                    bitmap.close();
+                    const imgData = ctx.getImageData(0, 0, c.width, c.height);
+                    const decoded = jsQR(imgData.data, imgData.width, imgData.height);
+
+                    if (cancelled) return;
+                    if (decoded && decoded.data === effectiveValue) {
+                        setScanVerify({ state: "verified", forKey: verifyFingerprint });
+                    } else {
+                        setScanVerify({ state: "warn", forKey: verifyFingerprint });
+                    }
+                } catch {
+                    if (!cancelled) setScanVerify({ state: "idle", forKey: "" });
+                }
+            }, 220);
+        };
+
+        renderLiveProof().catch((err) => {
+            console.error("Live QR proof render error:", err);
+        });
 
         return () => {
             cancelled = true;
-            clearTimeout(timer);
+            if (verifyTimer) clearTimeout(verifyTimer);
         };
     }, [qrReady, effectiveValue, design, hasActiveData, verifyFingerprint]);
 
@@ -356,8 +445,12 @@ export default function QrPreviewProof({
         if (!hasActiveData || !qrClassRef.current) return;
         setIsExporting(true);
         try {
+            let canvasLogo = "";
+            if (design.logoDataUrl) {
+                canvasLogo = await resolveCanvasLogoDataUrl(design.logoDataUrl);
+            }
             const qr = new qrClassRef.current(
-                buildQrOptions(1024, effectiveValue, { ...design, transparentBg: false }),
+                buildQrOptions(1024, effectiveValue, { ...design, transparentBg: false }, canvasLogo),
             );
             const rawBlob = await qr.getRawData("png");
             if (!rawBlob) throw new Error("Failed to render QR PNG for PDF.");
@@ -429,9 +522,9 @@ export default function QrPreviewProof({
     return (
         <aside
             aria-label={pick("Live QR code proof and export", "Pratinjau QR code dan ekspor")}
-            className="proof-frame rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs lg:sticky lg:top-20"
+            className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-xs sm:p-5 lg:sticky lg:top-20"
         >
-            <div className="lg:max-h-[calc(100dvh-7.5rem)] lg:overflow-y-auto lg:pr-0.5">
+            <div className="proof-scroll lg:max-h-[calc(100dvh-6.25rem)] lg:overflow-y-auto lg:pr-1">
                 <div className="flex items-center justify-between gap-2">
                     <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                         {pick("Print Proof", "Pratinjau Cetak")}
@@ -454,9 +547,9 @@ export default function QrPreviewProof({
                 </div>
 
                 {/* Optical Paper Mat (stays light in dark mode so proof reflects physical print) */}
-                <div className="qr-paper-mat mt-4 flex flex-col items-center justify-center rounded-xl border p-4 sm:p-6">
+                <div className="qr-paper-mat mt-3 flex flex-col items-center justify-center rounded-xl border p-3.5 sm:p-4">
                     <div
-                        className={`flex max-w-full flex-col items-center transition-opacity ${!hasActiveData ? "opacity-55" : "opacity-100"}`}
+                        className={`flex max-w-full flex-col items-center transition-opacity duration-200 ${!hasActiveData ? "opacity-55" : "opacity-100"}`}
                         style={
                             design.frameStyle === "minimal-card"
                                 ? {
@@ -469,7 +562,7 @@ export default function QrPreviewProof({
                     >
                         {design.frameStyle === "top-banner" ? (
                             <div
-                                className="mb-3 w-full rounded-lg px-4 py-1.5 text-center font-mono text-xs font-bold tracking-wider text-white"
+                                className="mb-2.5 w-full rounded-lg px-4 py-1.5 text-center font-mono text-xs font-bold tracking-wider text-white"
                                 style={{ backgroundColor: design.frameColor }}
                             >
                                 {caption}
@@ -487,12 +580,12 @@ export default function QrPreviewProof({
                                           "Contoh pratinjau QR code. Isi formulir di kiri untuk membuat QR Anda sendiri.",
                                       )
                             }
-                            className="flex min-h-[216px] w-full max-w-[232px] items-center justify-center overflow-hidden rounded-lg sm:min-h-[232px] [&_canvas]:h-auto [&_canvas]:max-w-full"
+                            className="flex min-h-[216px] w-full max-w-[224px] items-center justify-center overflow-hidden rounded-lg sm:min-h-[224px] [&_canvas]:h-auto [&_canvas]:max-w-full"
                         />
 
                         {design.frameStyle === "bottom-pill" ? (
                             <div
-                                className="mt-3 w-full rounded-full px-4 py-1.5 text-center font-mono text-xs font-bold tracking-wider text-white"
+                                className="mt-2.5 w-full rounded-full px-4 py-1.5 text-center font-mono text-xs font-bold tracking-wider text-white"
                                 style={{ backgroundColor: design.frameColor }}
                             >
                                 {caption}
@@ -501,7 +594,7 @@ export default function QrPreviewProof({
 
                         {design.frameStyle === "minimal-card" ? (
                             <p
-                                className="mt-2.5 text-center font-mono text-xs font-bold tracking-wider"
+                                className="mt-2 text-center font-mono text-xs font-bold tracking-wider"
                                 style={{ color: design.frameColor }}
                             >
                                 {caption}
@@ -510,7 +603,7 @@ export default function QrPreviewProof({
                     </div>
 
                     {!hasActiveData ? (
-                        <p className="mt-3 text-center text-xs text-[#52524C]">
+                        <p className="mt-2.5 text-center text-xs text-[#52524C]">
                             {pick(
                                 "Enter details on the left to unlock print export.",
                                 "Isi detail di sebelah kiri untuk membuka ekspor cetak.",
@@ -520,7 +613,7 @@ export default function QrPreviewProof({
                 </div>
 
                 {/* Scannability & Contrast Health Meter */}
-                <div className="mt-4 space-y-2">
+                <div className="mt-3 space-y-2">
                     <div
                         className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
                             scannability.status === "danger"
@@ -640,7 +733,7 @@ export default function QrPreviewProof({
                 ) : null}
 
                 {/* Export Resolution & Action Controls */}
-                <div className="mt-5 space-y-3 border-t border-[var(--border-hairline)] pt-4">
+                <div className="mt-3.5 space-y-2.5 border-t border-[var(--border-hairline)] pt-3.5">
                     <div className="space-y-1.5">
                         <label htmlFor="export-resolution" className="block text-xs font-medium text-[var(--ink-secondary)]">
                             {pick("Export resolution (PNG / WEBP)", "Resolusi ekspor (PNG / WEBP)")}

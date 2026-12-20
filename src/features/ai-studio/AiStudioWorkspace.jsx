@@ -568,7 +568,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                     id="ai-panel-extract"
                     role="tabpanel"
                     aria-labelledby="ai-tab-extract"
-                    className="grid grid-cols-1 gap-6 lg:grid-cols-2"
+                    className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2"
                 >
                     <form
                         onSubmit={handleExtract}
@@ -638,7 +638,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                         </button>
                     </form>
 
-                    <div className="proof-frame rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+                    <div className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 shadow-xs lg:sticky lg:top-20">
                         <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Extracted Fields", "Hasil Ekstraksi")}
                         </h3>
@@ -688,7 +688,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                     id="ai-panel-brand"
                     role="tabpanel"
                     aria-labelledby="ai-tab-brand"
-                    className="grid grid-cols-1 gap-6 lg:grid-cols-2"
+                    className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2"
                 >
                     <form
                         onSubmit={handleBrandStyle}
@@ -766,7 +766,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                         </button>
                     </form>
 
-                    <div className="proof-frame rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+                    <div className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 shadow-xs lg:sticky lg:top-20">
                         <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Verified Style Recommendation", "Rekomendasi Gaya Terverifikasi")}
                         </h3>
@@ -853,7 +853,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                     id="ai-panel-campaign"
                     role="tabpanel"
                     aria-labelledby="ai-tab-campaign"
-                    className="grid grid-cols-1 gap-6 lg:grid-cols-2"
+                    className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2"
                 >
                     <form
                         onSubmit={handleCampaign}
@@ -918,7 +918,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                         </button>
                     </form>
 
-                    <div className="proof-frame rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+                    <div className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 shadow-xs lg:sticky lg:top-20">
                         <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Draft Suggestions (Review Required)", "Draf Saran (Perlu Konfirmasi)")}
                         </h3>

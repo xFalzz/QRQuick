@@ -527,8 +527,9 @@ export default function ShortenerWorkspace({ compact = false }) {
             </form>
 
             {/* Right Result Proof Card */}
-            <aside className="proof-frame h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 lg:sticky lg:top-20">
-                <div className="flex items-center justify-between">
+            <aside className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs lg:sticky lg:top-20">
+                <div className="proof-scroll lg:max-h-[calc(100dvh-6.25rem)] lg:overflow-y-auto lg:pr-0.5">
+                    <div className="flex items-center justify-between">
                     <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                         {pick("Short Link Proof", "Hasil Short Link")}
                     </h2>
@@ -656,6 +657,7 @@ export default function ShortenerWorkspace({ compact = false }) {
                         </p>
                     </div>
                 )}
+                </div>
             </aside>
         </div>
     );

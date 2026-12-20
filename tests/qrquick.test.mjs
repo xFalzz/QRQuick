@@ -1,4 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { BUILTIN_LOGO_PRESETS } from "../src/features/qr-studio/presets.js";
 import {
     appendUtmParams,
     extractShortCodeFromInput,
@@ -320,5 +323,37 @@ describe("WCAG Contrast & QR Scannability Guardrail", () => {
 
         const good = evaluateScannability({ dotsColor: "#1D4ED8", bgColor: "#ffffff", cornerColor: "#141413" });
         expect(good.status).toBe("good");
+    });
+});
+
+describe("QR Center Logo & Sticky Print Proof Regression Guards", () => {
+    it("encodes all built-in center logo presets as valid base64 SVGs with explicit dimensions", () => {
+        const iconPresets = BUILTIN_LOGO_PRESETS.filter((item) => item.id !== "none");
+        expect(iconPresets.length).toBeGreaterThanOrEqual(5);
+        for (const preset of iconPresets) {
+            expect(preset.dataUrl.startsWith("data:image/svg+xml;base64,")).toBe(true);
+            const decoded = Buffer.from(preset.dataUrl.slice("data:image/svg+xml;base64,".length), "base64").toString(
+                "utf8",
+            );
+            expect(decoded).toContain("<svg");
+            expect(decoded).toContain('width="96"');
+            expect(decoded).toContain('height="96"');
+        }
+    });
+
+    it("disables qr-code-styling XHR saveAsBlob so CSP connect-src 'self' never blanks logo QRs", () => {
+        const previewSrc = fs.readFileSync(
+            path.resolve(process.cwd(), "src/features/qr-studio/QrPreviewProof.jsx"),
+            "utf8",
+        );
+        expect(previewSrc).toContain("saveAsBlob: false");
+    });
+
+    it("keeps .proof-frame inside @layer components so Tailwind v4 lg:sticky is never overridden", () => {
+        const css = fs.readFileSync(path.resolve(process.cwd(), "src/app/globals.css"), "utf8");
+        const componentsLayerIdx = css.indexOf("@layer components");
+        const proofFrameIdx = css.indexOf(".proof-frame {");
+        expect(componentsLayerIdx).toBeGreaterThan(-1);
+        expect(proofFrameIdx).toBeGreaterThan(componentsLayerIdx);
     });
 });

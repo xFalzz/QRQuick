@@ -337,8 +337,9 @@ export default function BulkQrWorkspace() {
             </div>
 
             {/* Right Style & Export Panel */}
-            <aside className="proof-frame h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 lg:sticky lg:top-20">
-                <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
+            <aside className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs lg:sticky lg:top-20">
+                <div className="proof-scroll lg:max-h-[calc(100dvh-6.25rem)] lg:overflow-y-auto lg:pr-0.5">
+                    <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                     {pick("2. Shared Print Settings", "2. Pengaturan Cetak Bersama")}
                 </h2>
 
@@ -478,6 +479,7 @@ export default function BulkQrWorkspace() {
                             </>
                         )}
                     </button>
+                </div>
                 </div>
             </aside>
         </div>
