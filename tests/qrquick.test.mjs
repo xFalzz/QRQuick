@@ -50,7 +50,25 @@ describe("URL & Slug Security Validation", () => {
     });
 
     it("rejects reserved multi-page routes and malformed custom slugs", () => {
-        for (const reserved of ["api", "robots.txt", "studio", "shorten", "track", "bulk", "qris", "ai", "developers", "pricing", "security", "report"]) {
+        for (const reserved of [
+            "api",
+            "robots.txt",
+            "studio",
+            "shorten",
+            "track",
+            "bulk",
+            "qris",
+            "ai",
+            "developers",
+            "pricing",
+            "security",
+            "report",
+            "login",
+            "register",
+            "dashboard",
+            "billing",
+            "account",
+        ]) {
             expect(validateCustomSlug(reserved).valid).toBe(false);
         }
         expect(validateCustomSlug("ab").valid).toBe(false);

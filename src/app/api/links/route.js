@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getServerSession } from "@/lib/auth";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
     checkRateLimit,
@@ -146,6 +147,7 @@ export async function POST(request) {
     }
 
     const prisma = getPrisma();
+    const session = await getServerSession(request.headers);
     const editToken = generateEditToken();
     const editTokenHash = hashToken(editToken);
     const passwordHash = parsed.data.password ? hashLinkPassword(parsed.data.password) : null;
@@ -168,6 +170,7 @@ export async function POST(request) {
                     editTokenHash,
                     isActive: true,
                     expiresAt: expiresDate,
+                    userId: session?.user?.id || null,
                 },
                 select: {
                     id: true,

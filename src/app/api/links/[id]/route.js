@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getServerSession } from "@/lib/auth";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
 import { checkRateLimit, getClientIp, hashLinkPassword, verifyTokenHash } from "@/lib/security";
 import { isValidShortCodeParam, validateTargetUrl } from "@/lib/url-validation";
@@ -17,11 +18,12 @@ const updateLinkSchema = z
     })
     .strict();
 
-function formatPublicLink(row) {
-    const { passwordHash, ...rest } = row;
+function formatPublicLink(row, isOwner = false) {
+    const { passwordHash, userId: _userId, ...rest } = row;
     return {
         ...rest,
         hasPassword: Boolean(passwordHash),
+        isOwner,
     };
 }
 
@@ -85,6 +87,7 @@ export async function GET(request, context) {
 
     try {
         const prisma = getPrisma();
+        const session = await getServerSession(request.headers);
         const link = await prisma.link.findUnique({
             where: { shortLink: id },
             select: {
@@ -100,6 +103,7 @@ export async function GET(request, context) {
                 label: true,
                 isActive: true,
                 expiresAt: true,
+                userId: true,
                 createdAt: true,
                 updatedAt: true,
             },
@@ -131,10 +135,11 @@ export async function GET(request, context) {
         });
 
         const uniqueVisitors = new Set(recentEvents.map((e) => e.visitorHash).filter(Boolean)).size;
+        const isOwner = Boolean(session?.user?.id && link.userId === session.user.id);
 
         return NextResponse.json(
             {
-                link: formatPublicLink(link),
+                link: formatPublicLink(link, isOwner),
                 analytics: {
                     totalScans: link.clicks,
                     scansLast30Days: recentEvents.length,
@@ -175,9 +180,13 @@ export async function PATCH(request, context) {
     }
 
     const editToken = request.headers.get("x-edit-token");
-    if (!editToken) {
+    const session = await getServerSession(request.headers);
+    if (!editToken && !session?.user?.id) {
         return NextResponse.json(
-            { code: "FORBIDDEN", message: "A valid edit token is required to modify this link." },
+            {
+                code: "FORBIDDEN",
+                message: "Sign in as the link owner or provide a valid edit token to modify this link.",
+            },
             { status: 403 },
         );
     }
@@ -219,15 +228,20 @@ export async function PATCH(request, context) {
         const prisma = getPrisma();
         const existing = await prisma.link.findUnique({
             where: { shortLink: id },
-            select: { id: true, editTokenHash: true },
+            select: { id: true, editTokenHash: true, userId: true },
         });
 
         if (!existing) {
             return NextResponse.json({ code: "NOT_FOUND", message: "Short link not found." }, { status: 404 });
         }
 
-        if (!verifyTokenHash(editToken, existing.editTokenHash)) {
-            return NextResponse.json({ code: "FORBIDDEN", message: "Invalid edit token." }, { status: 403 });
+        const isOwner = Boolean(session?.user?.id && existing.userId === session.user.id);
+        const hasValidToken = Boolean(editToken && verifyTokenHash(editToken, existing.editTokenHash));
+        if (!isOwner && !hasValidToken) {
+            return NextResponse.json(
+                { code: "FORBIDDEN", message: "Invalid edit token or account permissions." },
+                { status: 403 },
+            );
         }
 
         const requestHost = request.headers.get("host")?.split(":")[0];
@@ -305,12 +319,13 @@ export async function PATCH(request, context) {
                 label: true,
                 isActive: true,
                 expiresAt: true,
+                userId: true,
                 createdAt: true,
                 updatedAt: true,
             },
         });
 
-        return NextResponse.json(formatPublicLink(updated), { status: 200 });
+        return NextResponse.json(formatPublicLink(updated, isOwner), { status: 200 });
     } catch (error) {
         console.error("Error updating link:", error);
         return NextResponse.json({ code: "INTERNAL_ERROR", message: "Failed to update short link." }, { status: 500 });
@@ -333,9 +348,13 @@ export async function DELETE(request, context) {
     }
 
     const editToken = request.headers.get("x-edit-token");
-    if (!editToken) {
+    const session = await getServerSession(request.headers);
+    if (!editToken && !session?.user?.id) {
         return NextResponse.json(
-            { code: "FORBIDDEN", message: "A valid edit token is required to delete this link." },
+            {
+                code: "FORBIDDEN",
+                message: "Sign in as the link owner or provide a valid edit token to delete this link.",
+            },
             { status: 403 },
         );
     }
@@ -348,15 +367,20 @@ export async function DELETE(request, context) {
         const prisma = getPrisma();
         const existing = await prisma.link.findUnique({
             where: { shortLink: id },
-            select: { id: true, editTokenHash: true },
+            select: { id: true, editTokenHash: true, userId: true },
         });
 
         if (!existing) {
             return NextResponse.json({ code: "NOT_FOUND", message: "Short link not found." }, { status: 404 });
         }
 
-        if (!verifyTokenHash(editToken, existing.editTokenHash)) {
-            return NextResponse.json({ code: "FORBIDDEN", message: "Invalid edit token." }, { status: 403 });
+        const isOwner = Boolean(session?.user?.id && existing.userId === session.user.id);
+        const hasValidToken = Boolean(editToken && verifyTokenHash(editToken, existing.editTokenHash));
+        if (!isOwner && !hasValidToken) {
+            return NextResponse.json(
+                { code: "FORBIDDEN", message: "Invalid edit token or account permissions." },
+                { status: 403 },
+            );
         }
 
         await prisma.link.delete({ where: { id: existing.id } });

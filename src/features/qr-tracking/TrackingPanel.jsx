@@ -282,18 +282,18 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
 
     const handleUpdateLink = async (patchPayload, successMsg) => {
         if (!result?.link?.shortLink) return;
-        if (!editToken.trim()) {
-            onNotify("error", "Enter your private edit token to modify this dynamic QR.");
+        const canManage = Boolean(result?.link?.isOwner || editToken.trim());
+        if (!canManage) {
+            onNotify("error", "Sign in as owner or enter your private edit token to modify this dynamic QR.");
             return;
         }
         setIsSaving(true);
         try {
+            const headers = { "Content-Type": "application/json" };
+            if (editToken.trim()) headers["X-Edit-Token"] = editToken.trim();
             const res = await fetch(`/api/links/${encodeURIComponent(result.link.shortLink)}`, {
                 method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-Edit-Token": editToken.trim(),
-                },
+                headers,
                 body: JSON.stringify(patchPayload),
                 signal: AbortSignal.timeout(10_000),
             });
@@ -314,12 +314,15 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
     };
 
     const handleDeleteLink = async () => {
-        if (!result?.link?.shortLink || !editToken.trim()) return;
+        if (!result?.link?.shortLink) return;
+        if (!result?.link?.isOwner && !editToken.trim()) return;
         setIsSaving(true);
         try {
+            const headers = {};
+            if (editToken.trim()) headers["X-Edit-Token"] = editToken.trim();
             const res = await fetch(`/api/links/${encodeURIComponent(result.link.shortLink)}`, {
                 method: "DELETE",
-                headers: { "X-Edit-Token": editToken.trim() },
+                headers,
                 signal: AbortSignal.timeout(10_000),
             });
             const data = await res.json();
@@ -726,10 +729,14 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
                     {/* Manage Destination URL (Edit / Pause / Delete with Edit Token) */}
                     <div className="space-y-3 border-t border-[var(--border-hairline)] pt-5">
                         <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-                            Manage dynamic link (requires creator edit token)
+                            {result.link.isOwner
+                                ? pick("Manage dynamic link (authenticated as account owner)", "Kelola link dinamis (terautentikasi sebagai pemilik akun)")
+                                : pick("Manage dynamic link (requires creator edit token)", "Kelola link dinamis (memerlukan token edit pembuat)")}
                         </h3>
                         <p className="text-xs text-[var(--ink-secondary)]">
-                            If you created this link on this browser, your private edit token is filled automatically from History.
+                            {result.link.isOwner
+                                ? pick("You own this link in your QRQuick account. You can update, pause, or delete it directly.", "Anda adalah pemilik link ini di akun QRQuick. Anda dapat mengubah, menjeda, atau menghapusnya langsung.")
+                                : pick("If you created this link on this browser, your private edit token is filled automatically from History.", "Jika Anda membuat link ini di browser ini, token edit privat otomatis terisi dari Riwayat.")}
                         </p>
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                             <div className="space-y-1">
@@ -762,7 +769,7 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
                         <div className="flex flex-wrap gap-2 pt-1">
                             <button
                                 type="button"
-                                disabled={isSaving || !editToken.trim()}
+                                disabled={isSaving || (!result.link.isOwner && !editToken.trim())}
                                 onClick={() => handleUpdateLink({ longLink: editDestUrl }, "Destination URL updated.")}
                                 className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--brand-solid)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)] disabled:opacity-45"
                             >
@@ -771,7 +778,7 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
                             </button>
                             <button
                                 type="button"
-                                disabled={isSaving || !editToken.trim()}
+                                disabled={isSaving || (!result.link.isOwner && !editToken.trim())}
                                 onClick={() =>
                                     handleUpdateLink(
                                         { isActive: !result.link.isActive },
@@ -818,7 +825,7 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
                             ) : (
                                 <button
                                     type="button"
-                                    disabled={isSaving || !editToken.trim()}
+                                    disabled={isSaving || (!result.link.isOwner && !editToken.trim())}
                                     onClick={() => setConfirmDelete(true)}
                                     className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--status-danger)] px-4 text-xs font-semibold text-[var(--status-danger)] hover:bg-[var(--status-danger-bg)] disabled:opacity-45"
                                 >

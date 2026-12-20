@@ -6,6 +6,69 @@ datasource db {
   provider = "postgresql"
 }
 
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  plan          String    @default("free") @db.VarChar(32)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  links         Link[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
 model Link {
   id            String      @id @default(cuid())
   shortLink     String      @unique @db.VarChar(64)
@@ -20,11 +83,14 @@ model Link {
   editTokenHash String?     @db.VarChar(64)
   isActive      Boolean     @default(true)
   expiresAt     DateTime?
+  userId        String?
+  user          User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   scanEvents    ScanEvent[]
 
   @@index([createdAt])
+  @@index([userId, createdAt])
 }
 
 model ScanEvent {
@@ -54,4 +120,18 @@ model AbuseReport {
   createdAt      DateTime @default(now())
 
   @@index([status, createdAt])
+}
+
+model PlanWaitlist {
+  id            String   @id @default(cuid())
+  email         String   @db.VarChar(255)
+  name          String?  @db.VarChar(120)
+  plan          String   @db.VarChar(32)
+  billingRegion String   @default("global_usd") @db.VarChar(32)
+  useCase       String?  @db.VarChar(300)
+  userId        String?
+  createdAt     DateTime @default(now())
+
+  @@unique([email, plan])
+  @@index([plan, createdAt])
 }

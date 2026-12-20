@@ -1,6 +1,7 @@
 const MAX_URL_LENGTH = 2048;
 
 const RESERVED_SLUGS = new Set([
+    "account",
     "api",
     "admin",
     "about",
@@ -8,6 +9,7 @@ const RESERVED_SLUGS = new Set([
     "app",
     "apps",
     "auth",
+    "billing",
     "bio",
     "bulk",
     "dashboard",
@@ -36,6 +38,8 @@ const RESERVED_SLUGS = new Set([
     "security",
     "settings",
     "shorten",
+    "sign-in",
+    "sign-up",
     "signin",
     "signup",
     "sitemap.xml",
