@@ -36,5 +36,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-.vercel
-\n# database\n*.db
+# database & generated prisma client
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+/src/generated/

@@ -1,8 +1,203 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+@theme inline {
+    --font-display: var(--font-darker-grotesque), system-ui, sans-serif;
+    --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+    --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+    --radius: 0.75rem;
+    color-scheme: light dark;
+
+    /* Optical Print Proof palette (light defaults + prefers-color-scheme fallback) */
+    --bg-canvas: #f7f6f2;
+    --bg-surface: #ffffff;
+    --bg-subtle: #efece5;
+    --bg-elevated: #ffffff;
+    --border-hairline: #ddd9ce;
+    --border-strong: #76736b;
+    --ink-primary: #141413;
+    --ink-secondary: #52524c;
+    --brand-accent: #1d4ed8;
+    --brand-solid: #1d4ed8;
+    --brand-solid-hover: #1e40af;
+    --brand-tint: #eff6ff;
+    --status-good: #047857;
+    --status-good-bg: #ecfdf5;
+    --status-warn: #b45309;
+    --status-warn-bg: #fffbeb;
+    --status-danger: #b91c1c;
+    --status-danger-bg: #fef2f2;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg-canvas: #0f1115;
+        --bg-surface: #171a21;
+        --bg-subtle: #222733;
+        --bg-elevated: #1e232e;
+        --border-hairline: #2e3545;
+        --border-strong: #8e97ab;
+        --ink-primary: #f3f4f6;
+        --ink-secondary: #b0b7c5;
+        --brand-accent: #60a5fa;
+        --brand-solid: #1d4ed8;
+        --brand-solid-hover: #2563eb;
+        --brand-tint: #172554;
+        --status-good: #34d399;
+        --status-good-bg: #052e22;
+        --status-warn: #fbbf24;
+        --status-warn-bg: #362506;
+        --status-danger: #f87171;
+        --status-danger-bg: #3b1111;
+    }
+}
+
+/* Reflect meta color-scheme override into CSS color-scheme and light-dark() tokens */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+}
+
+@supports (color: light-dark(white, black)) {
+    :root {
+        --bg-canvas: light-dark(#f7f6f2, #0f1115);
+        --bg-surface: light-dark(#ffffff, #171a21);
+        --bg-subtle: light-dark(#efece5, #222733);
+        --bg-elevated: light-dark(#ffffff, #1e232e);
+        --border-hairline: light-dark(#ddd9ce, #2e3545);
+        --border-strong: light-dark(#76736b, #8e97ab);
+        --ink-primary: light-dark(#141413, #f3f4f6);
+        --ink-secondary: light-dark(#52524c, #b0b7c5);
+        --brand-accent: light-dark(#1d4ed8, #60a5fa);
+        --brand-tint: light-dark(#eff6ff, #172554);
+        --status-good: light-dark(#047857, #34d399);
+        --status-good-bg: light-dark(#ecfdf5, #052e22);
+        --status-warn: light-dark(#b45309, #fbbf24);
+        --status-warn-bg: light-dark(#fffbeb, #362506);
+        --status-danger: light-dark(#b91c1c, #f87171);
+        --status-danger-bg: light-dark(#fef2f2, #3b1111);
+    }
+}
+
+/* Optical paper mat stays light so QR proofs mirror physical print even in dark mode */
+.qr-paper-mat {
+    color-scheme: light;
+    background-color: #ffffff;
+    color: #141413;
+    border-color: #ddd9ce;
+}
+
 @layer base {
-  :root {
-    --radius: 0.5rem
-  }
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        background-color: var(--bg-canvas);
+        color: var(--ink-primary);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+    }
+
+    a[href],
+    button:not(:disabled),
+    select:not(:disabled),
+    summary,
+    label[for],
+    input[type="checkbox"]:not(:disabled),
+    input[type="radio"]:not(:disabled),
+    input[type="color"]:not(:disabled) {
+        cursor: pointer;
+    }
+
+    button:disabled,
+    input:disabled,
+    select:disabled {
+        cursor: not-allowed;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--brand-accent);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html {
+            scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+        }
+    }
+}
+
+/* Form controls */
+.qr-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.625rem 0.875rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.qr-input::placeholder {
+    color: var(--ink-secondary);
+    opacity: 0.78;
+}
+
+.qr-input:focus {
+    outline: none;
+    border-color: var(--brand-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 22%, transparent);
+}
+
+.qr-input:user-invalid,
+.qr-input[aria-invalid="true"] {
+    border-color: var(--status-danger);
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Radix Accordion transitions */
+@keyframes accordion-down {
+    from {
+        height: 0;
+    }
+    to {
+        height: var(--radix-accordion-content-height);
+    }
+}
+
+@keyframes accordion-up {
+    from {
+        height: var(--radix-accordion-content-height);
+    }
+    to {
+        height: 0;
+    }
+}
+
+.animate-accordion-down {
+    animation: accordion-down 0.18s ease-out;
+}
+
+.animate-accordion-up {
+    animation: accordion-up 0.18s ease-out;
 }

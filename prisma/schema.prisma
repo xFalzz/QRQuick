@@ -1,28 +1,40 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model Link {
-  id        String   @id @default(cuid())
-  shortLink String   @unique
-  longLink  String
-  clicks    Int
-  
-  // QR Code Metadata
-  qrType    String?  @default("url")     // url, wifi, email, vcard, etc.
-  qrData    String?                      // Store QR data/content for non-URL types
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String      @id @default(cuid())
+  shortLink     String      @unique @db.VarChar(64)
+  longLink      String      @db.VarChar(2048)
+  clicks        Int         @default(0)
+  qrType        String      @default("url") @db.VarChar(32)
+  label         String?     @db.VarChar(120)
+  editTokenHash String?     @db.VarChar(64)
+  isActive      Boolean     @default(true)
+  expiresAt     DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  scanEvents    ScanEvent[]
+
+  @@index([createdAt])
 }
 
+model ScanEvent {
+  id          String   @id @default(cuid())
+  linkId      String
+  link        Link     @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  scannedAt   DateTime @default(now())
+  country     String?  @db.VarChar(8)
+  city        String?  @db.VarChar(100)
+  deviceType  String?  @db.VarChar(24)
+  os          String?  @db.VarChar(32)
+  browser     String?  @db.VarChar(32)
+  referrer    String?  @db.VarChar(255)
+  visitorHash String?  @db.VarChar(64)
+
+  @@index([linkId, scannedAt])
+}

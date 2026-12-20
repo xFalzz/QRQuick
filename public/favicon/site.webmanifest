@@ -1,1 +1,21 @@
-{"name":"QRQuick","short_name":"QRQuick","icons":[{"src":"/favicon/QRQuick grey 512.png","sizes":"192x192","type":"image/png"},{"src":"/favicon/QRQuick grey 512.png","sizes":"512x512","type":"image/png"}],"theme_color":"#F3F3E0","background_color":"#F3F3E0","display":"standalone"}
+{
+    "name": "QRQuick",
+    "short_name": "QRQuick",
+    "description": "Free print-ready QR code studio and trackable short links.",
+    "start_url": "/",
+    "icons": [
+        {
+            "src": "/favicon/android-chrome-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "/favicon/android-chrome-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ],
+    "theme_color": "#1D4ED8",
+    "background_color": "#F7F6F2",
+    "display": "standalone"
+}

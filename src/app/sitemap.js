@@ -1,11 +1,13 @@
+import { getCanonicalBaseUrl } from "@/lib/url-validation";
+
 export default function sitemap() {
+    const baseUrl = getCanonicalBaseUrl();
     return [
         {
-            url: 'https://qrquicks.vercel.app',
-            lastModified: new Date(),
-            changeFrequency: 'yearly',
+            url: baseUrl,
+            lastModified: new Date("2026-12-20T00:00:00.000Z"),
+            changeFrequency: "monthly",
             priority: 1,
         },
-        // Add more routes here if needed
-    ]
+    ];
 }

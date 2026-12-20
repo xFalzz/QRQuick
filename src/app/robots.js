@@ -1,10 +1,15 @@
+import { getCanonicalBaseUrl } from "@/lib/url-validation";
+
 export default function robots() {
+    const baseUrl = getCanonicalBaseUrl();
     return {
-        rules: {
-            userAgent: '*',
-            allow: '/',
-            disallow: '/private/',
-        },
-        sitemap: 'https://qrquicks.vercel.app/sitemap.xml',
-    }
+        rules: [
+            {
+                userAgent: "*",
+                allow: "/",
+                disallow: ["/api/"],
+            },
+        ],
+        sitemap: `${baseUrl}/sitemap.xml`,
+    };
 }

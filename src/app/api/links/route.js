@@ -1,84 +1,168 @@
-import { PrismaClient } from "@prisma/client";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
+import {
+    checkRateLimit,
+    generateEditToken,
+    generateShortCode,
+    getClientIp,
+    hashToken,
+} from "@/lib/security";
+import { validateCustomSlug, validateTargetUrl } from "@/lib/url-validation";
 
-const prisma = new PrismaClient();
+const createLinkSchema = z.object({
+    longLink: z.string().min(1, "URL is required").max(2048, "URL is too long"),
+    customSlug: z.string().max(40).optional().nullable(),
+    qrType: z
+        .enum(["url", "pdf", "gdocs", "gdrive", "image", "apps"])
+        .optional()
+        .default("url"),
+    label: z.string().trim().max(120).optional().nullable(),
+    expiresAt: z.string().datetime().optional().nullable(),
+});
 
 export async function GET() {
-    try {
-        const data = await prisma.link.findMany();
-        return new Response(JSON.stringify(data), {
-            status: 200,
-            headers: {
-                "Content-Type": "application/json",
-            },
-        });
-    } catch (error) {
-        console.error("Error fetching links:", error);
-        return new Response(JSON.stringify({ message: "Internal server error" }), {
-            status: 500,
-            headers: {
-                "Content-Type": "application/json",
-            },
-        });
-    } finally {
-        await prisma.$disconnect();
-    }
+    return NextResponse.json(
+        {
+            code: "METHOD_NOT_ALLOWED",
+            message: "Public listing of all links is disabled for privacy. Look up a specific link via GET /api/links/{shortCode}.",
+        },
+        { status: 405, headers: { Allow: "POST" } },
+    );
 }
 
-const generateRandomString = (length) => {
-    const characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    let result = "";
-    for (let i = 0; i < length; i++) {
-        const randomIndex = Math.floor(Math.random() * characters.length);
-        result += characters[randomIndex];
-    }
-    return result;
-};
-
-const findUniqueShortUrl = async (shortLink) => {
-    const existingLink = await prisma.link.findUnique({
-        where: { shortLink },
-    });
-    return !!existingLink;
-};
-
 export async function POST(request) {
-    try {
-        const body = await request.json();
-        const { longLink } = body; // Destructure `longLink` from body
-
-        if (!longLink) {
-            return new Response(JSON.stringify({ message: "Long link is required" }), { status: 400, headers: { "Content-Type": "application/json" } });
-        }
-
-        try {
-            new URL(longLink);
-        } catch (_) {
-            return new Response(JSON.stringify({ message: "Invalid URL format" }), { status: 400, headers: { "Content-Type": "application/json" } });
-        }
-
-        let shortLink;
-        let isUnique = false;
-
-        // Generate a unique short URL
-        while (!isUnique) {
-            shortLink = generateRandomString(5);
-            isUnique = !(await findUniqueShortUrl(shortLink));
-        }
-
-        // Push the data to the database
-        const newLink = await prisma.link.create({
-            data: {
-                shortLink,
-                longLink,
-                clicks: 0,
-            },
-        });
-
-        return new Response(JSON.stringify(newLink), { status: 201, headers: { "Content-Type": "application/json" } });
-    } catch (error) {
-        console.error("Error creating link:", error.message); // Log error message
-        return new Response(JSON.stringify({ message: "Internal server error", error: error.message }), { status: 500, headers: { "Content-Type": "application/json" } });
-    } finally {
-        await prisma.$disconnect(); // Ensure proper disconnection
+    const ip = getClientIp(request.headers);
+    const rate = checkRateLimit(`links:post:${ip}`, { limit: 25, windowMs: 60_000 });
+    if (!rate.allowed) {
+        return NextResponse.json(
+            { code: "RATE_LIMITED", message: "Too many links created. Please wait a moment and try again." },
+            { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } },
+        );
     }
+
+    if (!isDatabaseConfigured()) {
+        return NextResponse.json(
+            {
+                code: "DATABASE_UNAVAILABLE",
+                message: "Dynamic link database is not configured. You can still generate permanent static QR codes.",
+            },
+            { status: 503 },
+        );
+    }
+
+    let rawBody;
+    try {
+        rawBody = await request.json();
+    } catch {
+        return NextResponse.json(
+            { code: "INVALID_JSON", message: "Request body must be valid JSON." },
+            { status: 400 },
+        );
+    }
+
+    const parsed = createLinkSchema.safeParse(rawBody);
+    if (!parsed.success) {
+        return NextResponse.json(
+            {
+                code: "VALIDATION_ERROR",
+                message: parsed.error.issues[0]?.message || "Invalid request payload.",
+            },
+            { status: 422 },
+        );
+    }
+
+    const requestHost = request.headers.get("host")?.split(":")[0];
+    const urlCheck = validateTargetUrl(parsed.data.longLink, {
+        allowImplicitHttps: true,
+        blockedHosts: requestHost ? [requestHost] : [],
+    });
+    if (!urlCheck.valid) {
+        return NextResponse.json(
+            { code: "INVALID_URL", message: urlCheck.error },
+            { status: 422 },
+        );
+    }
+
+    const slugCheck = validateCustomSlug(parsed.data.customSlug);
+    if (!slugCheck.valid) {
+        return NextResponse.json(
+            { code: "INVALID_SLUG", message: slugCheck.error },
+            { status: 422 },
+        );
+    }
+
+    let expiresDate = null;
+    if (parsed.data.expiresAt) {
+        expiresDate = new Date(parsed.data.expiresAt);
+        if (Number.isNaN(expiresDate.getTime()) || expiresDate <= new Date()) {
+            return NextResponse.json(
+                { code: "INVALID_EXPIRY", message: "Expiration time must be in the future." },
+                { status: 422 },
+            );
+        }
+    }
+
+    const prisma = getPrisma();
+    const editToken = generateEditToken();
+    const editTokenHash = hashToken(editToken);
+    const maxAttempts = slugCheck.slug ? 1 : 5;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        const shortLink = slugCheck.slug || generateShortCode(8);
+        try {
+            const created = await prisma.link.create({
+                data: {
+                    shortLink,
+                    longLink: urlCheck.url,
+                    clicks: 0,
+                    qrType: parsed.data.qrType,
+                    label: parsed.data.label || null,
+                    editTokenHash,
+                    isActive: true,
+                    expiresAt: expiresDate,
+                },
+                select: {
+                    id: true,
+                    shortLink: true,
+                    longLink: true,
+                    clicks: true,
+                    qrType: true,
+                    label: true,
+                    isActive: true,
+                    expiresAt: true,
+                    createdAt: true,
+                    updatedAt: true,
+                },
+            });
+
+            return NextResponse.json(
+                {
+                    ...created,
+                    editToken,
+                },
+                { status: 201 },
+            );
+        } catch (error) {
+            if (error?.code === "P2002") {
+                if (slugCheck.slug) {
+                    return NextResponse.json(
+                        { code: "SLUG_TAKEN", message: `The alias "${slugCheck.slug}" is already taken.` },
+                        { status: 409 },
+                    );
+                }
+                continue;
+            }
+            console.error("Error creating short link:", error);
+            return NextResponse.json(
+                { code: "INTERNAL_ERROR", message: "Unable to create dynamic link right now. Try static mode instead." },
+                { status: 500 },
+            );
+        }
+    }
+
+    return NextResponse.json(
+        { code: "SLUG_GENERATION_FAILED", message: "Could not allocate a unique short code. Please retry." },
+        { status: 503 },
+    );
 }
