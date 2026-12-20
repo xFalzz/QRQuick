@@ -1,0 +1,79 @@
+export const DEFAULT_LANG = "en";
+export const SUPPORTED_LANGS = ["en", "id"];
+
+export const TRANSLATIONS = {
+    en: {
+        nav: {
+            studio: "QR Studio",
+            shorten: "Shortener",
+            track: "Track & Scan",
+            bulk: "Bulk",
+            qris: "QRIS",
+            ai: "AI Studio",
+            pricing: "Pricing",
+            developers: "Developers",
+            useCases: "Use Cases",
+        },
+        hero: {
+            badge: "Print-Ready QR & Smart Link Platform",
+            title: "Precision QR codes and smart links built to last.",
+            subtitle:
+                "Create permanent static QR codes, shorten and route dynamic links with real-time scan analytics, print crisp standees, and accelerate campaigns with Gemini AI.",
+            ctaStudio: "Open QR Studio",
+            ctaShorten: "Shorten a Link",
+            ctaAi: "Try AI Studio",
+        },
+        quickShorten: {
+            title: "Instant URL Shortener",
+            desc: "Turn any long link into a clean, trackable QRQuick short URL with optional custom alias and click analytics.",
+            placeholder: "Paste a long URL (e.g. https://yourstore.com/menu)",
+            aliasPlaceholder: "custom-alias (optional)",
+            submit: "Shorten Link",
+            working: "Shortening...",
+        },
+        footer: {
+            product: "Product",
+            solutions: "Tools & Solutions",
+            developers: "Developers",
+            company: "Company & Trust",
+            trademark: "'QR Code' is a registered trademark of DENSO WAVE INCORPORATED.",
+        },
+    },
+    id: {
+        nav: {
+            studio: "QR Studio",
+            shorten: "Shortener",
+            track: "Lacak & Scan",
+            bulk: "Massal",
+            qris: "QRIS",
+            ai: "AI Studio",
+            pricing: "Harga",
+            developers: "Developer",
+            useCases: "Solusi",
+        },
+        hero: {
+            badge: "Platform QR Siap Cetak & Smart Link",
+            title: "QR Code presisi dan short link cerdas yang siap cetak.",
+            subtitle:
+                "Buat QR Code statis permanen, perpendek dan arahkan link dinamis lengkap dengan analitik real-time, cetak standee tajam, dan percepat kampanye dengan Gemini AI.",
+            ctaStudio: "Buka QR Studio",
+            ctaShorten: "Perpendek Link",
+            ctaAi: "Coba AI Studio",
+        },
+        quickShorten: {
+            title: "Pemendek URL Instan",
+            desc: "Ubah link panjang menjadi short URL QRQuick yang rapi, bisa dilacak kliknya, lengkap dengan alias kustom opsional.",
+            placeholder: "Tempel URL panjang (mis. https://tokomu.id/menu)",
+            aliasPlaceholder: "alias-kustom (opsional)",
+            submit: "Perpendek Link",
+            working: "Memproses...",
+        },
+        footer: {
+            product: "Produk",
+            solutions: "Alat & Solusi",
+            developers: "Developer",
+            company: "Perusahaan & Kepercayaan",
+            trademark: "'QR Code' adalah merek dagang terdaftar milik DENSO WAVE INCORPORATED.",
+        },
+    },
+};

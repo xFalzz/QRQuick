@@ -1,59 +1,72 @@
+"use client";
+
 import {
     Accordion,
     AccordionContent,
     AccordionItem,
     AccordionTrigger,
 } from "@/components/ui/accordion";
+import { useLang } from "./LanguageProvider";
 
 const FAQ_ITEMS = [
     {
         id: "static-vs-dynamic",
-        question: "Do QRQuick QR codes expire?",
-        answer:
-            "Static QR codes never expire because your data is encoded directly inside the pattern with zero dependency on our servers. Dynamic short-link QR codes stay active indefinitely unless you set an expiration date, pause them, or delete them using your edit token.",
+        qEn: "Do QRQuick QR codes expire?",
+        qId: "Apakah QR Code dari QRQuick bisa kedaluwarsa?",
+        aEn: "Static QR codes never expire because your data is encoded directly inside the pattern with zero dependency on our servers. Dynamic short-link QR codes stay active indefinitely unless you set an expiration date, click limit, pause them, or delete them using your edit token.",
+        aId: "QR Code statis tidak pernah kedaluwarsa karena data dikodekan langsung ke dalam pola QR tanpa ketergantungan server. Short link dinamis aktif terus kecuali Anda mengatur tanggal kedaluwarsa, batas klik, menjeda, atau menghapusnya dengan token edit Anda.",
     },
     {
         id: "print-formats",
-        question: "Which export format and resolution should I choose for printing?",
-        answer:
-            "Choose SVG for posters, banners, packaging, or professional print shops because vector graphics scale cleanly to any size. If your workflow needs a bitmap image (Canva, Google Docs, Word), export PNG at 1024px or 2048px so modules stay sharp.",
+        qEn: "Which export format and resolution should I choose for printing?",
+        qId: "Format ekspor dan resolusi mana yang terbaik untuk percetakan?",
+        aEn: "Choose SVG for posters, banners, packaging, or print shops because vector graphics scale infinitely. For table tents or labels, use our built-in A6 Standee PDF or A4 Sticker Sheet PDF, or export 2048px PNG.",
+        aId: "Pilih SVG untuk poster, spanduk, atau kemasan karena vektor tetap tajam di ukuran berapa pun. Untuk meja kasir atau label, gunakan fitur Standee PDF A6, Lembar Stiker A4, atau PNG 2048px.",
     },
     {
-        id: "colors-and-logos",
-        question: "How do I keep custom colors and logos scannable?",
-        answer:
-            "Always keep dark modules on a light background with at least a 4.5:1 contrast ratio. When you add a custom logo or icon badge, QRQuick automatically raises error correction to level H (30% recovery) and verifies your rendered QR code with a built-in decoder check.",
+        id: "qris-safety",
+        qEn: "Is the QRIS Standee Maker safe for merchant payments?",
+        qId: "Apakah Pembuat Standee QRIS aman untuk transaksi pembayaran merchant?",
+        aEn: "Yes. QRIS images are decoded 100% locally in your browser, validated with EMVCo CRC-16/CCITT-FALSE, re-encoded without changing a single byte of your payment string, and blocked from downloading unless our round-trip decoder verifies an exact match.",
+        aId: "Ya. Gambar QRIS dibaca 100% lokal di browser Anda, diverifikasi checksum EMVCo CRC-16/CCITT-FALSE, di-encode ulang tanpa mengubah satu byte pun payload pembayaran, dan tidak bisa diunduh sebelum verifikasi round-trip cocok 100%.",
     },
     {
-        id: "edit-dynamic-qr",
-        question: "Can I change the destination URL after printing a dynamic QR code?",
-        answer:
-            "Yes. When you create a Dynamic QR code, QRQuick generates a private edit token saved in your browser History tab. You can open the Tracking tab, update the destination URL, pause/resume redirection, or delete the link without reprinting the QR.",
+        id: "ai-security",
+        qEn: "How does QRQuick secure Gemini AI features?",
+        qId: "Bagaimana QRQuick mengamankan fitur Gemini AI?",
+        aEn: "All Gemini AI requests run strictly on our server using server-managed credentials (no browser API key exposure), protected by per-IP rate limits, daily quotas, binary image checks, prompt-injection fencing, and draft-only outputs that never mutate your database automatically.",
+        aId: "Seluruh permintaan Gemini AI berjalan ketat di server menggunakan kredensial sisi server (tanpa membocorkan kunci ke browser), dilindungi batas kecepatan per IP, kuota harian, verifikasi biner gambar, isolasi prompt-injection, dan mode draf yang tidak mengubah database otomatis.",
     },
     {
         id: "privacy-and-scanning",
-        question: "What data does QRQuick store when I create or scan a QR code?",
-        answer:
-            "Static QR codes (WiFi, vCard, WhatsApp, SMS, Email, Event, Text) are generated 100% locally in your browser and are never sent to our database. For Dynamic QR codes, we store only the destination URL, short code, hashed edit token, and anonymized scan metrics (device, browser, country, and daily hashed visitor count) with no raw IP addresses stored.",
+        qEn: "What data does QRQuick store when I create or scan a QR code?",
+        qId: "Data apa saja yang disimpan QRQuick saat saya membuat atau memindai QR?",
+        aEn: "Static QR codes (WiFi, vCard, WhatsApp, SMS, Email, Event, Text) and Bulk ZIP packs are processed 100% locally in your browser. For Dynamic short links, we store only the destination URL, short code, hashed edit token, optional routing/password hash, and anonymized scan counts with no raw IP addresses stored.",
+        aId: "QR statis (WiFi, vCard, WhatsApp, SMS, Email, Event, Teks) dan paket Bulk ZIP diproses 100% lokal di browser. Untuk short link dinamis, kami hanya menyimpan URL tujuan, kode pendek, hash token edit, hash sandi opsional, dan metrik anonim tanpa menyimpan alamat IP mentah.",
     },
 ];
 
 export default function AccordionComponent() {
+    const { pick } = useLang();
+
     return (
         <section id="faq" className="mx-auto mt-20 max-w-4xl px-4 sm:px-6">
             <h2 className="font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
-                Frequently asked questions
+                {pick("Frequently asked questions", "Pertanyaan yang sering diajukan")}
             </h2>
             <p className="mt-2 text-base text-[var(--ink-secondary)]">
-                Practical answers on print quality, static vs dynamic codes, and privacy.
+                {pick(
+                    "Practical answers on print quality, static vs dynamic codes, QRIS safety, and AI security.",
+                    "Jawaban praktis mengenai kualitas cetak, kode statis vs dinamis, keamanan QRIS, dan proteksi AI.",
+                )}
             </p>
 
             <div className="mt-6 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 sm:px-6">
                 <Accordion type="single" collapsible className="w-full">
                     {FAQ_ITEMS.map((item) => (
                         <AccordionItem key={item.id} value={item.id} className="last:border-b-0">
-                            <AccordionTrigger>{item.question}</AccordionTrigger>
-                            <AccordionContent>{item.answer}</AccordionContent>
+                            <AccordionTrigger>{pick(item.qEn, item.qId)}</AccordionTrigger>
+                            <AccordionContent>{pick(item.aEn, item.aId)}</AccordionContent>
                         </AccordionItem>
                     ))}
                 </Accordion>

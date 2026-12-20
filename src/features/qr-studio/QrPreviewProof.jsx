@@ -9,11 +9,15 @@ import {
     Copy,
     Download,
     ExternalLink,
+    FileText,
+    Grid2X2,
     RefreshCw,
     ShieldAlert,
 } from "lucide-react";
 import { EXPORT_SIZES } from "./presets";
 import { evaluateScannability } from "@/lib/qr-scannability";
+import { exportStandeePdf, exportStickerSheetPdf } from "@/lib/pdf-export";
+import { useLang } from "@/components/LanguageProvider";
 
 const SAMPLE_DATA = "https://qrquicks.vercel.app/";
 
@@ -150,6 +154,7 @@ export default function QrPreviewProof({
     onNotify,
     onOpenTracking,
 }) {
+    const { pick } = useLang();
     const qrContainerRef = useRef(null);
     const qrInstanceRef = useRef(null);
     const qrClassRef = useRef(null);
@@ -309,6 +314,51 @@ export default function QrPreviewProof({
         }
     };
 
+    const handleExportPdf = async (kind) => {
+        if (!hasActiveData || !qrClassRef.current) return;
+        setIsExporting(true);
+        try {
+            const qr = new qrClassRef.current(
+                buildQrOptions(1024, effectiveValue, { ...design, transparentBg: false }),
+            );
+            const rawBlob = await qr.getRawData("png");
+            if (!rawBlob) throw new Error("Failed to render QR PNG for PDF.");
+            const dataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ""));
+                reader.onerror = () => reject(new Error("Could not read QR PNG."));
+                reader.readAsDataURL(rawBlob);
+            });
+
+            if (kind === "standee") {
+                await exportStandeePdf({
+                    qrDataUrl: dataUrl,
+                    title: (design.frameLabel || "SCAN ME").trim().toUpperCase(),
+                    subtitle: shortLinkResult?.label || "",
+                    footerNote: shortLinkResult?.shortUrl || "",
+                    accentColor: design.frameColor || design.dotsColor || "#1D4ED8",
+                    paperSize: "a6",
+                    fileName: `qrquick-standee-a6-${Date.now()}.pdf`,
+                });
+                onNotify("success", pick("Downloaded A6 Print Standee PDF.", "Standee PDF A6 berhasil diunduh."));
+            } else {
+                await exportStickerSheetPdf({
+                    qrDataUrl: dataUrl,
+                    caption: (design.frameLabel || "SCAN ME").trim().toUpperCase(),
+                    cols: 3,
+                    rows: 4,
+                    fileName: `qrquick-stickers-a4-${Date.now()}.pdf`,
+                });
+                onNotify("success", pick("Downloaded A4 12-up Sticker Sheet PDF.", "Lembar Stiker A4 (12-up) PDF berhasil diunduh."));
+            }
+        } catch (err) {
+            console.error("PDF export error:", err);
+            onNotify("error", pick("Could not export PDF right now.", "Gagal mengekspor PDF saat ini."));
+        } finally {
+            setIsExporting(false);
+        }
+    };
+
     const handleCopyShortUrl = async () => {
         if (!shortLinkResult?.shortUrl) return;
         try {
@@ -326,7 +376,7 @@ export default function QrPreviewProof({
     return (
         <aside
             aria-label="Live QR code proof and export"
-            className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs lg:sticky lg:top-6"
+            className="proof-frame rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs lg:sticky lg:top-20"
         >
             <div className="flex items-center justify-between gap-2">
                 <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
@@ -574,6 +624,28 @@ export default function QrPreviewProof({
                                 Copy
                             </>
                         )}
+                    </button>
+                </div>
+
+                {/* Print Production PDF Exports */}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                        type="button"
+                        disabled={!hasActiveData || isExporting}
+                        onClick={() => handleExportPdf("standee")}
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                    >
+                        <FileText className="h-3.5 w-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
+                        {pick("Standee PDF (A6)", "Standee PDF (A6)")}
+                    </button>
+                    <button
+                        type="button"
+                        disabled={!hasActiveData || isExporting}
+                        onClick={() => handleExportPdf("stickers")}
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                    >
+                        <Grid2X2 className="h-3.5 w-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
+                        {pick("A4 Stickers (12x)", "Stiker A4 (12x)")}
                     </button>
                 </div>
             </div>

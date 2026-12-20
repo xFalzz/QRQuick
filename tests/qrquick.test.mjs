@@ -8,12 +8,16 @@ import {
 import {
     generateEditToken,
     generateShortCode,
+    hashLinkPassword,
     hashToken,
     parseUserAgent,
+    verifyLinkPassword,
     verifyTokenHash,
 } from "../src/lib/security.js";
 import { buildAppUrl, buildQrPayload, validateQrForm } from "../src/lib/qr-payloads.js";
 import { evaluateScannability, getContrastRatio } from "../src/lib/qr-scannability.js";
+import { buildSampleDemoQris, parseAndVerifyQris } from "../src/lib/qris.js";
+import { extractJsonFromModelText } from "../src/lib/gemini.js";
 
 describe("URL & Slug Security Validation", () => {
     it("blocks dangerous schemes, SSRF targets, and self-redirect loops", () => {
@@ -45,9 +49,10 @@ describe("URL & Slug Security Validation", () => {
         expect(directCode.shortCode).toBe("promo-2026");
     });
 
-    it("rejects reserved and malformed custom slugs", () => {
-        expect(validateCustomSlug("api").valid).toBe(false);
-        expect(validateCustomSlug("robots.txt").valid).toBe(false);
+    it("rejects reserved multi-page routes and malformed custom slugs", () => {
+        for (const reserved of ["api", "robots.txt", "studio", "shorten", "track", "bulk", "qris", "ai", "developers", "pricing", "security", "report"]) {
+            expect(validateCustomSlug(reserved).valid).toBe(false);
+        }
         expect(validateCustomSlug("ab").valid).toBe(false);
         expect(validateCustomSlug("summer-menu_2026").valid).toBe(true);
     });
@@ -71,6 +76,14 @@ describe("Crypto & Analytics Security Helpers", () => {
         const hashed = hashToken(token);
         expect(verifyTokenHash(token, hashed)).toBe(true);
         expect(verifyTokenHash("wrong-token", hashed)).toBe(false);
+    });
+
+    it("hashes and verifies link passwords using scrypt + timingSafeEqual", () => {
+        const hash = hashLinkPassword("SecretPass2026!");
+        expect(hash).toContain(":");
+        expect(verifyLinkPassword("SecretPass2026!", hash)).toBe(true);
+        expect(verifyLinkPassword("WrongPass!", hash)).toBe(false);
+        expect(verifyLinkPassword("", hash)).toBe(false);
     });
 
     it("detects bots and mobile/desktop user agents accurately", () => {
@@ -115,6 +128,41 @@ describe("QR Payload Builders & Sanitizers", () => {
             "https://play.google.com/store/apps/details?id=com.whatsapp",
         );
         expect(buildAppUrl("ios", "310633997")).toBe("https://apps.apple.com/app/id310633997");
+    });
+});
+
+describe("EMVCo QRIS CRC-16/CCITT-FALSE Verifier", () => {
+    const validQris = buildSampleDemoQris();
+
+    it("verifies a valid EMVCo QRIS string and preserves rawPayload byte-for-byte", () => {
+        const res = parseAndVerifyQris(validQris);
+        expect(res.valid).toBe(true);
+        expect(res.crcValid).toBe(true);
+        expect(res.rawPayload).toBe(validQris);
+        expect(res.merchantName).toBe("KOPI NUSANTARA");
+        expect(res.merchantCity).toBe("JAKARTA");
+        expect(res.nmid).toBe("ID1020000000001");
+    });
+
+    it("rejects tampered QRIS payloads whose CRC-16 checksum does not match", () => {
+        const tampered = validQris.replace("KOPI NUSANTARA", "KOPI PALSU XXX");
+        const res = parseAndVerifyQris(tampered);
+        expect(res.valid).toBe(false);
+        expect(res.crcValid).toBe(false);
+    });
+
+    it("rejects non-EMVCo strings", () => {
+        expect(parseAndVerifyQris("https://example.com").valid).toBe(false);
+    });
+});
+
+describe("Gemini AI JSON Extraction Safety", () => {
+    it("extracts valid JSON from raw and markdown-fenced model output", () => {
+        expect(extractJsonFromModelText('{"ok":true,"n":3}')).toEqual({ ok: true, n: 3 });
+        expect(extractJsonFromModelText('Here you go:\n```json\n{"dotsColor":"#141413"}\n```')).toEqual({
+            dotsColor: "#141413",
+        });
+        expect(extractJsonFromModelText("not json at all")).toBeNull();
     });
 });
 

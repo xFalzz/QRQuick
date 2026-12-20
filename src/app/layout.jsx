@@ -1,5 +1,8 @@
 import { Darker_Grotesque, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import JsonLd from "@/components/JsonLd";
+import { LanguageProvider } from "@/components/LanguageProvider";
+import SiteFooter from "@/components/SiteFooter";
+import SiteHeader from "@/components/SiteHeader";
 import { getCanonicalBaseUrl } from "@/lib/url-validation";
 import "./globals.css";
 
@@ -32,21 +35,22 @@ export const metadata = {
         canonical: "/",
     },
     title: {
-        default: "QRQuick | Free Print-Ready QR Code Studio & Trackable Short Links",
+        default: "QRQuick | Print-Ready QR Code Studio, Smart Short Links & AI Tools",
         template: "%s | QRQuick",
     },
     description:
-        "Create permanent static QR codes for URLs, WiFi, vCards, WhatsApp, Events, and Text, or turn on dynamic short links for scan analytics. Export crisp 2048px PNG, SVG, or WEBP with no watermark or signup.",
+        "Create permanent static QR codes, shorten and route dynamic links with real-time scan analytics, export print-ready standee PDFs, verify QRIS codes, and speed up campaigns with Gemini AI.",
     keywords: [
         "QR Code Generator",
         "Free QR Code Studio",
         "Dynamic QR Code",
-        "URL Shortener",
+        "Smart URL Shortener",
         "QR Click Tracking",
+        "Bulk QR Code Generator",
+        "QRIS Standee Maker",
         "WiFi QR Code",
         "WhatsApp QR Code",
         "vCard QR Code",
-        "Custom QR Code",
     ],
     authors: [{ name: "QRQuick" }],
     manifest: "/favicon/site.webmanifest",
@@ -58,28 +62,19 @@ export const metadata = {
         apple: [{ url: "/favicon/apple-touch-icon.png", sizes: "180x180" }],
     },
     openGraph: {
-        title: "QRQuick | Free Print-Ready QR Code Studio & Short Links",
+        title: "QRQuick | Print-Ready QR Code Studio & Smart Short Links",
         description:
-            "Generate permanent static QR codes or trackable dynamic short links with custom branding, contrast checks, and high-resolution PNG/SVG export.",
+            "Generate permanent static QR codes, trackable dynamic short links, bulk CSV packs, verified QRIS standees, and AI-assisted campaigns.",
         url: baseUrl,
         siteName: "QRQuick",
-        images: [
-            {
-                url: "/OpenGraphIMG.jpg",
-                width: 1260,
-                height: 800,
-                alt: "QRQuick QR Code Studio Preview",
-            },
-        ],
         locale: "en_US",
         type: "website",
     },
     twitter: {
         card: "summary_large_image",
-        title: "QRQuick | Print-Ready QR Code Studio",
+        title: "QRQuick | Print-Ready QR Code Studio & Smart Short Links",
         description:
-            "Create, customize, verify scannability, and track QR codes for free with high-res PNG, SVG, and WEBP export.",
-        images: ["/OpenGraphIMG.jpg"],
+            "Create, customize, verify scannability, shorten links, and export high-resolution PNG, SVG, WEBP, and print PDFs for free.",
     },
     robots: {
         index: true,
@@ -87,7 +82,7 @@ export const metadata = {
     },
 };
 
-const themeInitScript = `try{var s=localStorage.getItem("color-scheme");if(s==="light"||s==="dark"){var m=document.querySelector('meta[name="color-scheme"]');if(m)m.setAttribute("content",s);}}catch(e){}`;
+const themeInitScript = `try{var s=localStorage.getItem("color-scheme");if(s==="light"||s==="dark"){var m=document.querySelector('meta[name="color-scheme"]');if(m)m.setAttribute("content",s);}var l=localStorage.getItem("qrquick_lang_v1");if(l==="en"||l==="id"){document.documentElement.lang=l;}}catch(e){}`;
 
 export default function RootLayout({ children }) {
     return (
@@ -106,9 +101,15 @@ export default function RootLayout({ children }) {
                     href="#main-content"
                     className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[var(--brand-solid)] focus:px-4 focus:py-2 focus:text-white focus:font-semibold"
                 >
-                    Skip to QR Studio
+                    Skip to main content
                 </a>
-                {children}
+                <LanguageProvider>
+                    <SiteHeader />
+                    <main id="main-content" className="flex-1">
+                        {children}
+                    </main>
+                    <SiteFooter />
+                </LanguageProvider>
             </body>
         </html>
     );

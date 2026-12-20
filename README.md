@@ -1,43 +1,41 @@
-# QRQuick v2.0
+# QRQuick v3.0
 
-A free, ad-free, print-ready **QR Code Studio** and **Dynamic Short Link** platform built with **Next.js 16 (App Router + Turbopack)**, **React 19**, **Tailwind CSS 4**, and **Prisma 7 + PostgreSQL**.
+A global, bilingual (**EN / ID**), print-ready **QR Code Studio**, **Smart URL Shortener**, **Bulk CSV-to-ZIP Generator**, **QRIS Cashier Standee Maker**, and **Gemini AI Studio** built with **Next.js 16 (App Router + Turbopack)**, **React 19**, **Tailwind CSS 4**, and **Prisma 7 + PostgreSQL**.
 
 Live site: [https://qrquicks.vercel.app](https://qrquicks.vercel.app)
 
-## Features
+## Platform Modules
 
-- **14 QR Code Types:** URL (with optional UTM builder), Plain Text, WiFi (with special-character escaping & hidden-network flag), WhatsApp, vCard 3.0, Email, Phone, SMS, Google Maps (HTTPS), Calendar Event (iCal), PDF Link, Google Drive/Docs, App Store/Play Store Link, and Hosted Image URL.
-- **Explicit Static vs. Dynamic Modes:**
-  - **Static (Default):** Encodes payloads directly in the browser with zero server storage and permanent offline scannability.
-  - **Dynamic (Opt-in):** Creates a trackable short link with custom alias support, fast server-side HTTP `307` redirection (`/[id]/route.js`), non-blocking scan analytics (total scans, 30-day scans, unique daily hashed visitors, 14-day trend, device, browser, country), and creator edit-token management (edit destination, pause/resume, delete).
-- **Design & Branding Studio:** Watermark-free by default, 6 one-click presets, editable hex color pickers, dot & corner eye styles, transparent background, quiet zone margin slider, error correction (`L`/`M`/`Q`/`H` with automatic `H` upgrade for logos), optional custom logo upload + built-in icons, CTA print frames (`"SCAN ME"`), live WCAG contrast warnings + 1-click auto-fix, and live `jsQR` decoder verification.
-- **High-Resolution Exports:** 512px, 1024px, or 2048px PNG & WEBP, scalable vector SVG, and 1-click Copy Image to clipboard.
-- **Tracking & Scanner:** Inspect dynamic links via manual short-code lookup, QR image upload (PNG/JPG/WEBP), or live camera scanner, plus browser-saved Workspace History.
-- **Accessibility & Theming:** WCAG 2.1 AA contrast ratios, full keyboard operability, semantic tabs/labels, `prefers-reduced-motion`, and Light/Dark theme support with an optical light paper mat for QR proofs.
+- **Pro QR Studio (`/studio`):** 14 QR types (URL + UTM, Text, WiFi, WhatsApp, vCard 3.0, Email, Phone, SMS, Maps, Calendar Event, PDF, Drive, Apps, Image), explicit Static vs. Dynamic toggle, live WCAG contrast + `jsQR` decoder check, 2048px PNG/WEBP, Vector SVG, **A6 Standee PDF**, and **A4 12-up Sticker Sheet PDF**.
+- **Smart URL Shortener (`/shorten`):** Custom aliases, UTM campaign builder, scheduled expiration, max-click limits, `scrypt`-hashed password gates, and automatic **iOS / Android Smart Device Routing**.
+- **Tracking & Scanner (`/track`):** Live 14-day scan trends, device/browser/country breakdowns, **CSV Analytics Export**, private `X-Edit-Token` link management, QR image decoder, and live camera scanner.
+- **Bulk CSV-to-ZIP (`/bulk`):** Generate up to 100 print-ready PNG or SVG QR codes locally in one ZIP archive with `manifest.csv`.
+- **QRIS Cashier Standee Maker (`/qris`):** 100% client-side EMVCo TLV parser & **CRC-16/CCITT-FALSE** verifier with mandatory byte-for-byte `jsQR` round-trip verification before A6/A5 standee PDF or PNG export.
+- **Gemini AI Studio (`/ai`):** Server-managed `GEMINI_API_KEY` (zero BYOK) protected by burst/daily IP quotas, binary image magic-byte validation, prompt-injection fencing, contrast verification, and draft-only campaign planning (`Photo-to-QR`, `Brand-DNA Styler`, `Campaign & UTM Planner`).
+- **SEO & Developer Infrastructure:** 5 dedicated `/tools/[slug]` pages, `/developers` REST API documentation, `/api/health`, `/llms.txt`, dynamic `/opengraph-image`, `/pricing`, `/use-cases`, `/about`, `/security`, `/privacy` (GDPR + UU PDP No. 27/2022), `/terms`, and PostgreSQL-backed `/report`.
 
 ## Local Setup
 
-1. **Install dependencies:**
+1. Install dependencies:
    ```bash
    npm install
    ```
-2. **Configure environment variables:**
-   Copy `.env.example` to `.env` and set your PostgreSQL `DATABASE_URL`:
+2. Copy `.env.example` to `.env` and set `DATABASE_URL` (and optional `GEMINI_API_KEY` for live AI Studio):
    ```bash
    cp .env.example .env
    ```
-3. **Generate Prisma Client and push schema:**
+3. Generate Prisma Client and sync schema:
    ```bash
    npx prisma generate
    npx prisma db push
    ```
-4. **Start development server:**
+4. Start development server:
    ```bash
    npm run dev
    ```
 
-## Verification Scripts
+## Verification Gate
 
 - `npm run lint` — ESLint (Next.js Core Web Vitals)
-- `npm test` — Vitest unit & security test suite (`tests/qrquick.test.mjs`)
-- `npm run build` — Generates Prisma Client and builds Next.js production bundle
+- `npm test` — Vitest security, QRIS CRC-16, payload & AI parser suite (`tests/qrquick.test.mjs`)
+- `npm run build` — Prisma Client generation + Next.js production build

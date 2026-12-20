@@ -66,6 +66,20 @@ export default function QrFormFields({ qrType, forms, onUpdateSection, qrMode, d
                         />
                     </Field>
                 </div>
+                <Field
+                    id="dynamic-expires"
+                    label="Expiration date & time (optional)"
+                    hint="Leave blank to keep the link active indefinitely."
+                >
+                    <input
+                        id="dynamic-expires"
+                        type="datetime-local"
+                        className="qr-input text-sm"
+                        value={dynamicOptions.expiresAt || ""}
+                        onChange={(e) => onUpdateDynamic({ expiresAt: e.target.value })}
+                        aria-describedby="dynamic-expires-hint"
+                    />
+                </Field>
             </div>
         );
     };

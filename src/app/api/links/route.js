@@ -6,6 +6,7 @@ import {
     generateEditToken,
     generateShortCode,
     getClientIp,
+    hashLinkPassword,
     hashToken,
 } from "@/lib/security";
 import { validateCustomSlug, validateTargetUrl } from "@/lib/url-validation";
@@ -14,18 +15,31 @@ const createLinkSchema = z.object({
     longLink: z.string().min(1, "URL is required").max(2048, "URL is too long"),
     customSlug: z.string().max(40).optional().nullable(),
     qrType: z
-        .enum(["url", "pdf", "gdocs", "gdrive", "image", "apps"])
+        .enum(["url", "pdf", "gdocs", "gdrive", "image", "apps", "shortener"])
         .optional()
         .default("url"),
     label: z.string().trim().max(120).optional().nullable(),
     expiresAt: z.string().datetime().optional().nullable(),
+    iosUrl: z.string().trim().max(2048).optional().nullable(),
+    androidUrl: z.string().trim().max(2048).optional().nullable(),
+    maxClicks: z.coerce.number().int().min(1).max(1_000_000).optional().nullable(),
+    password: z.string().min(4, "Password must be at least 4 characters").max(72).optional().nullable(),
 });
+
+function formatPublicLink(row) {
+    const { passwordHash, ...rest } = row;
+    return {
+        ...rest,
+        hasPassword: Boolean(passwordHash),
+    };
+}
 
 export async function GET() {
     return NextResponse.json(
         {
             code: "METHOD_NOT_ALLOWED",
-            message: "Public listing of all links is disabled for privacy. Look up a specific link via GET /api/links/{shortCode}.",
+            message:
+                "Public listing of all links is disabled for privacy. Look up a specific link via GET /api/links/{shortCode}.",
         },
         { status: 405, headers: { Allow: "POST" } },
     );
@@ -61,6 +75,15 @@ export async function POST(request) {
         );
     }
 
+    // Normalize blank optional strings before Zod validation
+    if (rawBody && typeof rawBody === "object") {
+        if (rawBody.password === "") rawBody.password = null;
+        if (rawBody.iosUrl === "") rawBody.iosUrl = null;
+        if (rawBody.androidUrl === "") rawBody.androidUrl = null;
+        if (rawBody.expiresAt === "") rawBody.expiresAt = null;
+        if (rawBody.maxClicks === "" || rawBody.maxClicks === undefined) rawBody.maxClicks = null;
+    }
+
     const parsed = createLinkSchema.safeParse(rawBody);
     if (!parsed.success) {
         return NextResponse.json(
@@ -73,23 +96,42 @@ export async function POST(request) {
     }
 
     const requestHost = request.headers.get("host")?.split(":")[0];
+    const blockedHosts = requestHost ? [requestHost] : [];
     const urlCheck = validateTargetUrl(parsed.data.longLink, {
         allowImplicitHttps: true,
-        blockedHosts: requestHost ? [requestHost] : [],
+        blockedHosts,
     });
     if (!urlCheck.valid) {
-        return NextResponse.json(
-            { code: "INVALID_URL", message: urlCheck.error },
-            { status: 422 },
-        );
+        return NextResponse.json({ code: "INVALID_URL", message: urlCheck.error }, { status: 422 });
+    }
+
+    let normalizedIosUrl = null;
+    if (parsed.data.iosUrl) {
+        const check = validateTargetUrl(parsed.data.iosUrl, { allowImplicitHttps: true, blockedHosts });
+        if (!check.valid) {
+            return NextResponse.json(
+                { code: "INVALID_IOS_URL", message: `iOS target URL: ${check.error}` },
+                { status: 422 },
+            );
+        }
+        normalizedIosUrl = check.url;
+    }
+
+    let normalizedAndroidUrl = null;
+    if (parsed.data.androidUrl) {
+        const check = validateTargetUrl(parsed.data.androidUrl, { allowImplicitHttps: true, blockedHosts });
+        if (!check.valid) {
+            return NextResponse.json(
+                { code: "INVALID_ANDROID_URL", message: `Android target URL: ${check.error}` },
+                { status: 422 },
+            );
+        }
+        normalizedAndroidUrl = check.url;
     }
 
     const slugCheck = validateCustomSlug(parsed.data.customSlug);
     if (!slugCheck.valid) {
-        return NextResponse.json(
-            { code: "INVALID_SLUG", message: slugCheck.error },
-            { status: 422 },
-        );
+        return NextResponse.json({ code: "INVALID_SLUG", message: slugCheck.error }, { status: 422 });
     }
 
     let expiresDate = null;
@@ -106,6 +148,7 @@ export async function POST(request) {
     const prisma = getPrisma();
     const editToken = generateEditToken();
     const editTokenHash = hashToken(editToken);
+    const passwordHash = parsed.data.password ? hashLinkPassword(parsed.data.password) : null;
     const maxAttempts = slugCheck.slug ? 1 : 5;
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -115,6 +158,10 @@ export async function POST(request) {
                 data: {
                     shortLink,
                     longLink: urlCheck.url,
+                    iosUrl: normalizedIosUrl,
+                    androidUrl: normalizedAndroidUrl,
+                    maxClicks: parsed.data.maxClicks ?? null,
+                    passwordHash,
                     clicks: 0,
                     qrType: parsed.data.qrType,
                     label: parsed.data.label || null,
@@ -126,6 +173,10 @@ export async function POST(request) {
                     id: true,
                     shortLink: true,
                     longLink: true,
+                    iosUrl: true,
+                    androidUrl: true,
+                    maxClicks: true,
+                    passwordHash: true,
                     clicks: true,
                     qrType: true,
                     label: true,
@@ -138,7 +189,7 @@ export async function POST(request) {
 
             return NextResponse.json(
                 {
-                    ...created,
+                    ...formatPublicLink(created),
                     editToken,
                 },
                 { status: 201 },
@@ -155,7 +206,10 @@ export async function POST(request) {
             }
             console.error("Error creating short link:", error);
             return NextResponse.json(
-                { code: "INTERNAL_ERROR", message: "Unable to create dynamic link right now. Try static mode instead." },
+                {
+                    code: "INTERNAL_ERROR",
+                    message: "Unable to create dynamic link right now. Try static mode instead.",
+                },
                 { status: 500 },
             );
         }

@@ -7,12 +7,15 @@ import {
     CameraOff,
     Check,
     Copy,
+    Download,
     ExternalLink,
+    Lock,
     Pause,
     Play,
     RefreshCw,
     Save,
     Search,
+    Smartphone,
     Trash2,
     Upload,
     X,
@@ -23,11 +26,13 @@ import {
     removeHistoryEntry,
     updateHistoryEntry,
 } from "@/features/qr-studio/history-store";
+import { useLang } from "@/components/LanguageProvider";
 
 const ALLOWED_SCAN_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_DECODE_DIMENSION = 2048;
 
 export default function TrackingPanel({ initialCode = "", onNotify, onHistoryChanged }) {
+    const { pick } = useLang();
     const [lookupInput, setLookupInput] = useState(initialCode);
     const [dragActive, setDragActive] = useState(false);
     const [previewUrl, setPreviewUrl] = useState(null);
@@ -335,6 +340,33 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
         }
     };
 
+    const handleExportCsv = () => {
+        if (!result?.link || !result?.analytics) return;
+        const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+        const lines = [
+            ["Metric", "Value"].map(escapeCsv).join(","),
+            ["Short Code", result.link.shortLink].map(escapeCsv).join(","),
+            ["Destination URL", result.link.longLink].map(escapeCsv).join(","),
+            ["Status", result.link.isActive ? "Active" : "Paused"].map(escapeCsv).join(","),
+            ["Total Scans", result.analytics.totalScans].map(escapeCsv).join(","),
+            ["Scans (30d)", result.analytics.scansLast30Days].map(escapeCsv).join(","),
+            ["Unique Visitors (30d)", result.analytics.uniqueScans30Days].map(escapeCsv).join(","),
+            "",
+            ["Date (UTC)", "Scans"].map(escapeCsv).join(","),
+            ...result.analytics.daily.map((d) => [d.date, d.scans].map(escapeCsv).join(",")),
+        ];
+        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `qrquick-analytics-${result.link.shortLink}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        onNotify?.("success", pick("Exported analytics CSV.", "CSV analitik berhasil diekspor."));
+    };
+
     const maxDaily = result?.analytics?.daily
         ? Math.max(1, ...result.analytics.daily.map((d) => d.scans))
         : 1;
@@ -560,6 +592,23 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
                                         {result.link.label}
                                     </span>
                                 ) : null}
+                                {result.link.hasPassword ? (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-[var(--brand-tint)] px-2 py-0.5 text-xs font-medium text-[var(--brand-accent)]">
+                                        <Lock className="h-3 w-3" aria-hidden="true" />
+                                        {pick("Password", "Kata Sandi")}
+                                    </span>
+                                ) : null}
+                                {result.link.maxClicks ? (
+                                    <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-xs text-[var(--ink-secondary)]">
+                                        Max {result.link.maxClicks}
+                                    </span>
+                                ) : null}
+                                {result.link.iosUrl || result.link.androidUrl ? (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-[var(--status-good-bg)] px-2 py-0.5 text-xs font-medium text-[var(--status-good)]">
+                                        <Smartphone className="h-3 w-3" aria-hidden="true" />
+                                        {pick("Smart Routing", "Routing Perangkat")}
+                                    </span>
+                                ) : null}
                             </div>
                             <a
                                 href={result.link.longLink}
@@ -572,14 +621,24 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
                             </a>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={() => fetchLinkStats(result.link.shortLink)}
-                            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-strong)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
-                        >
-                            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                            Refresh
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={handleExportCsv}
+                                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
+                            >
+                                <Download className="h-4 w-4" aria-hidden="true" />
+                                {pick("Export CSV", "Ekspor CSV")}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => fetchLinkStats(result.link.shortLink)}
+                                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-strong)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                            >
+                                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                                {pick("Refresh", "Segarkan")}
+                            </button>
+                        </div>
                     </div>
 
                     {/* KPI Cards */}

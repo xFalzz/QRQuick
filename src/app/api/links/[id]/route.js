@@ -1,17 +1,29 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
-import { checkRateLimit, getClientIp, verifyTokenHash } from "@/lib/security";
+import { checkRateLimit, getClientIp, hashLinkPassword, verifyTokenHash } from "@/lib/security";
 import { isValidShortCodeParam, validateTargetUrl } from "@/lib/url-validation";
 
 const updateLinkSchema = z
     .object({
         longLink: z.string().min(1).max(2048).optional(),
+        iosUrl: z.string().trim().max(2048).nullable().optional(),
+        androidUrl: z.string().trim().max(2048).nullable().optional(),
+        maxClicks: z.coerce.number().int().min(1).max(1_000_000).nullable().optional(),
+        password: z.string().min(4).max(72).nullable().optional(),
         label: z.string().trim().max(120).nullable().optional(),
         isActive: z.boolean().optional(),
         expiresAt: z.string().datetime().nullable().optional(),
     })
     .strict();
+
+function formatPublicLink(row) {
+    const { passwordHash, ...rest } = row;
+    return {
+        ...rest,
+        hasPassword: Boolean(passwordHash),
+    };
+}
 
 function aggregateCounts(items, key) {
     const map = new Map();
@@ -79,6 +91,10 @@ export async function GET(request, context) {
                 id: true,
                 shortLink: true,
                 longLink: true,
+                iosUrl: true,
+                androidUrl: true,
+                maxClicks: true,
+                passwordHash: true,
                 clicks: true,
                 qrType: true,
                 label: true,
@@ -118,7 +134,7 @@ export async function GET(request, context) {
 
         return NextResponse.json(
             {
-                link,
+                link: formatPublicLink(link),
                 analytics: {
                     totalScans: link.clicks,
                     scansLast30Days: recentEvents.length,
@@ -149,6 +165,15 @@ export async function PATCH(request, context) {
         );
     }
 
+    const ip = getClientIp(request.headers);
+    const rate = checkRateLimit(`links:mutate:${ip}`, { limit: 30, windowMs: 60_000 });
+    if (!rate.allowed) {
+        return NextResponse.json(
+            { code: "RATE_LIMITED", message: "Too many update requests. Please wait a moment." },
+            { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } },
+        );
+    }
+
     const editToken = request.headers.get("x-edit-token");
     if (!editToken) {
         return NextResponse.json(
@@ -174,6 +199,14 @@ export async function PATCH(request, context) {
         );
     }
 
+    if (rawBody && typeof rawBody === "object") {
+        if (rawBody.password === "") rawBody.password = null;
+        if (rawBody.iosUrl === "") rawBody.iosUrl = null;
+        if (rawBody.androidUrl === "") rawBody.androidUrl = null;
+        if (rawBody.expiresAt === "") rawBody.expiresAt = null;
+        if (rawBody.maxClicks === "") rawBody.maxClicks = null;
+    }
+
     const parsed = updateLinkSchema.safeParse(rawBody);
     if (!parsed.success) {
         return NextResponse.json(
@@ -197,18 +230,51 @@ export async function PATCH(request, context) {
             return NextResponse.json({ code: "FORBIDDEN", message: "Invalid edit token." }, { status: 403 });
         }
 
+        const requestHost = request.headers.get("host")?.split(":")[0];
+        const blockedHosts = requestHost ? [requestHost] : [];
         const updateData = {};
 
         if (parsed.data.longLink !== undefined) {
-            const requestHost = request.headers.get("host")?.split(":")[0];
             const urlCheck = validateTargetUrl(parsed.data.longLink, {
                 allowImplicitHttps: true,
-                blockedHosts: requestHost ? [requestHost] : [],
+                blockedHosts,
             });
             if (!urlCheck.valid) {
                 return NextResponse.json({ code: "INVALID_URL", message: urlCheck.error }, { status: 422 });
             }
             updateData.longLink = urlCheck.url;
+        }
+
+        if (parsed.data.iosUrl !== undefined) {
+            if (parsed.data.iosUrl === null) {
+                updateData.iosUrl = null;
+            } else {
+                const check = validateTargetUrl(parsed.data.iosUrl, { allowImplicitHttps: true, blockedHosts });
+                if (!check.valid) {
+                    return NextResponse.json({ code: "INVALID_IOS_URL", message: check.error }, { status: 422 });
+                }
+                updateData.iosUrl = check.url;
+            }
+        }
+
+        if (parsed.data.androidUrl !== undefined) {
+            if (parsed.data.androidUrl === null) {
+                updateData.androidUrl = null;
+            } else {
+                const check = validateTargetUrl(parsed.data.androidUrl, { allowImplicitHttps: true, blockedHosts });
+                if (!check.valid) {
+                    return NextResponse.json({ code: "INVALID_ANDROID_URL", message: check.error }, { status: 422 });
+                }
+                updateData.androidUrl = check.url;
+            }
+        }
+
+        if (parsed.data.maxClicks !== undefined) {
+            updateData.maxClicks = parsed.data.maxClicks;
+        }
+
+        if (parsed.data.password !== undefined) {
+            updateData.passwordHash = parsed.data.password ? hashLinkPassword(parsed.data.password) : null;
         }
 
         if (parsed.data.label !== undefined) {
@@ -230,6 +296,10 @@ export async function PATCH(request, context) {
                 id: true,
                 shortLink: true,
                 longLink: true,
+                iosUrl: true,
+                androidUrl: true,
+                maxClicks: true,
+                passwordHash: true,
                 clicks: true,
                 qrType: true,
                 label: true,
@@ -240,7 +310,7 @@ export async function PATCH(request, context) {
             },
         });
 
-        return NextResponse.json(updated, { status: 200 });
+        return NextResponse.json(formatPublicLink(updated), { status: 200 });
     } catch (error) {
         console.error("Error updating link:", error);
         return NextResponse.json({ code: "INTERNAL_ERROR", message: "Failed to update short link." }, { status: 500 });
@@ -251,6 +321,15 @@ export async function DELETE(request, context) {
     const { id } = await context.params;
     if (!isValidShortCodeParam(id)) {
         return NextResponse.json({ code: "INVALID_CODE", message: "Invalid short code format." }, { status: 400 });
+    }
+
+    const ip = getClientIp(request.headers);
+    const rate = checkRateLimit(`links:mutate:${ip}`, { limit: 30, windowMs: 60_000 });
+    if (!rate.allowed) {
+        return NextResponse.json(
+            { code: "RATE_LIMITED", message: "Too many delete requests. Please wait a moment." },
+            { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } },
+        );
     }
 
     const editToken = request.headers.get("x-edit-token");

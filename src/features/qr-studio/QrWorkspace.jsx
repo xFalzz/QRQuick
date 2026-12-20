@@ -30,6 +30,7 @@ import TrackingPanel from "@/features/qr-tracking/TrackingPanel";
 import { DEFAULT_DESIGN, QR_TYPES } from "./presets";
 import { addHistoryEntry, loadHistory, removeHistoryEntry, subscribeHistory } from "./history-store";
 import { buildQrPayload, isTrackableType, validateQrForm } from "@/lib/qr-payloads";
+import { useLang } from "@/components/LanguageProvider";
 
 const TYPE_ICONS = {
     url: LinkIcon,
@@ -65,12 +66,20 @@ const INITIAL_FORMS = {
     file: { url: "" },
 };
 
-export default function QrWorkspace() {
-    const [activeTab, setActiveTab] = useState("studio");
-    const [qrType, setQrType] = useState("url");
-    const [qrMode, setQrMode] = useState("static");
+export default function QrWorkspace({
+    initialType = "url",
+    initialMode = "static",
+    initialTab = "studio",
+}) {
+    const { pick } = useLang();
+    const validInitialType = QR_TYPES.some((t) => t.id === initialType) ? initialType : "url";
+    const [activeTab, setActiveTab] = useState(initialTab);
+    const [qrType, setQrType] = useState(validInitialType);
+    const [qrMode, setQrMode] = useState(
+        initialMode === "dynamic" && isTrackableType(validInitialType) ? "dynamic" : "static",
+    );
     const [forms, setForms] = useState(INITIAL_FORMS);
-    const [dynamicOptions, setDynamicOptions] = useState({ customSlug: "", label: "" });
+    const [dynamicOptions, setDynamicOptions] = useState({ customSlug: "", label: "", expiresAt: "" });
     const [design, setDesign] = useState(DEFAULT_DESIGN);
 
     // Generated state (separated cleanly from user form inputs!)
@@ -111,6 +120,47 @@ export default function QrWorkspace() {
         const t = setTimeout(() => setToast(null), 4000);
         return () => clearTimeout(t);
     }, [toast]);
+
+    // Apply optional one-shot handoff from AI Studio (/ai -> /studio)
+    useEffect(() => {
+        let active = true;
+        Promise.resolve().then(() => {
+            if (!active || typeof window === "undefined") return;
+            try {
+                const raw = sessionStorage.getItem("qrquick_studio_handoff");
+                if (!raw) return;
+                sessionStorage.removeItem("qrquick_studio_handoff");
+                const handoff = JSON.parse(raw);
+                if (handoff.qrType && QR_TYPES.some((t) => t.id === handoff.qrType)) {
+                    setQrType(handoff.qrType);
+                    if (!isTrackableType(handoff.qrType)) {
+                        setQrMode("static");
+                    }
+                }
+                if (handoff.qrMode === "dynamic" || handoff.qrMode === "static") {
+                    setQrMode(handoff.qrMode);
+                }
+                if (handoff.formSection && handoff.formPatch) {
+                    setForms((prev) => ({
+                        ...prev,
+                        [handoff.formSection]: { ...prev[handoff.formSection], ...handoff.formPatch },
+                    }));
+                }
+                if (handoff.designPatch) {
+                    setDesign((prev) => ({ ...prev, ...handoff.designPatch }));
+                }
+                if (handoff.dynamicPatch) {
+                    setDynamicOptions((prev) => ({ ...prev, ...handoff.dynamicPatch }));
+                }
+                notify("success", pick("Loaded preset from AI Studio.", "Preset dari AI Studio berhasil dimuat."));
+            } catch {
+                // ignore corrupt handoff payload
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [notify, pick]);
 
     const currentTypeMeta = useMemo(() => QR_TYPES.find((t) => t.id === qrType) || QR_TYPES[0], [qrType]);
     const canTrack = isTrackableType(qrType);
@@ -197,6 +247,9 @@ export default function QrWorkspace() {
                     customSlug: dynamicOptions.customSlug.trim() || undefined,
                     qrType,
                     label: dynamicOptions.label.trim() || undefined,
+                    expiresAt: dynamicOptions.expiresAt
+                        ? new Date(dynamicOptions.expiresAt).toISOString()
+                        : undefined,
                 }),
                 signal: AbortSignal.timeout(10_000),
             });

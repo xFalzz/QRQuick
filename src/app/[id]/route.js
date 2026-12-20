@@ -1,18 +1,34 @@
 import { after, NextResponse } from "next/server";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
-import { getClientIp, hashDailyVisitor, parseUserAgent } from "@/lib/security";
+import {
+    checkRateLimit,
+    getClientIp,
+    hashDailyVisitor,
+    parseUserAgent,
+    verifyLinkPassword,
+} from "@/lib/security";
 import { isValidShortCodeParam, validateTargetUrl } from "@/lib/url-validation";
 
-function renderStatusHtml({ status, title, message }) {
+function escapeHtml(value = "") {
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function renderHtmlShell({ status, title, bodyHtml }) {
     const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>${status} | ${title} - QRQuick</title>
+  <title>${escapeHtml(title)} | QRQuick</title>
   <style>
     :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100dvh;
@@ -27,39 +43,63 @@ function renderStatusHtml({ status, title, message }) {
       max-width: 28rem;
       width: 100%;
       background: light-dark(#FFFFFF, #171A21);
-      border: 1px solid light-dark(#E2E0D8, #2A303E);
+      border: 1px solid light-dark(#DDD9CE, #2E3545);
       border-radius: 0.75rem;
       padding: 2rem;
-      text-align: center;
     }
+    .center { text-align: center; }
     .code {
       font-family: ui-monospace, SFMono-Regular, monospace;
-      font-size: 0.875rem;
+      font-size: 0.8125rem;
       font-weight: 600;
       color: light-dark(#1D4ED8, #60A5FA);
       margin-bottom: 0.5rem;
     }
-    h1 { margin: 0 0 0.75rem; font-size: 1.5rem; }
-    p { margin: 0 0 1.5rem; line-height: 1.6; color: light-dark(#52524C, #9CA3AF); }
-    a {
-      display: inline-block;
+    h1 { margin: 0 0 0.75rem; font-size: 1.5rem; line-height: 1.25; }
+    p { margin: 0 0 1.25rem; line-height: 1.6; color: light-dark(#52524C, #B0B7C5); font-size: 0.9375rem; }
+    label { display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 0.375rem; }
+    input[type="password"] {
+      width: 100%;
+      min-height: 44px;
+      padding: 0.625rem 0.875rem;
+      border-radius: 0.5rem;
+      border: 1px solid light-dark(#76736B, #8E97AB);
+      background: light-dark(#FFFFFF, #0F1115);
+      color: inherit;
+      font-size: 1rem;
+      margin-bottom: 1rem;
+    }
+    .err {
+      background: light-dark(#FEF2F2, #3B1111);
+      color: light-dark(#B91C1C, #F87171);
+      border: 1px solid light-dark(#FECACA, #7F1D1D);
+      padding: 0.625rem 0.75rem;
+      border-radius: 0.5rem;
+      font-size: 0.875rem;
+      margin-bottom: 1rem;
+    }
+    a.btn, button.btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      width: 100%;
       background: #1D4ED8;
       color: #FFFFFF;
+      border: 0;
+      cursor: pointer;
       text-decoration: none;
       font-weight: 600;
+      font-size: 0.9375rem;
       padding: 0.75rem 1.25rem;
       border-radius: 0.5rem;
     }
-    a:hover { background: #1E40AF; }
+    a.btn:hover, button.btn:hover { background: #1E40AF; }
+    .sublink { display: inline-block; margin-top: 1rem; font-size: 0.8125rem; color: light-dark(#52524C, #B0B7C5); }
   </style>
 </head>
 <body>
-  <main>
-    <div class="code">HTTP ${status}</div>
-    <h1>${title}</h1>
-    <p>${message}</p>
-    <a href="/">Back to QRQuick</a>
-  </main>
+  <main>${bodyHtml}</main>
 </body>
 </html>`;
 
@@ -69,6 +109,173 @@ function renderStatusHtml({ status, title, message }) {
             "Content-Type": "text/html; charset=utf-8",
             "Cache-Control": "no-store",
             "X-Robots-Tag": "noindex, nofollow",
+        },
+    });
+}
+
+function renderStatusHtml({ status, title, message }) {
+    return renderHtmlShell({
+        status,
+        title: `${status} | ${title}`,
+        bodyHtml: `<div class="center">
+  <div class="code">HTTP ${status}</div>
+  <h1>${escapeHtml(title)}</h1>
+  <p>${escapeHtml(message)}</p>
+  <a class="btn" href="/">Back to QRQuick</a>
+</div>`,
+    });
+}
+
+function renderPasswordGateHtml({ shortLink, label, errorMessage = "", status = 200 }) {
+    const safeSlug = escapeHtml(shortLink);
+    const heading = label ? `Unlock "${escapeHtml(label)}"` : "Password-protected link";
+    const errBlock = errorMessage ? `<div class="err" role="alert">${escapeHtml(errorMessage)}</div>` : "";
+    return renderHtmlShell({
+        status,
+        title: "Protected Link",
+        bodyHtml: `<div>
+  <div class="code">QRQuick · /${safeSlug}</div>
+  <h1>${heading}</h1>
+  <p>Enter the password provided by the link creator to continue to the destination.</p>
+  ${errBlock}
+  <form method="POST" action="/${encodeURIComponent(shortLink)}">
+    <label for="link-password">Link password</label>
+    <input id="link-password" name="password" type="password" required autocomplete="current-password" autofocus />
+    <button type="submit" class="btn">Unlock &amp; Continue</button>
+  </form>
+  <a class="sublink" href="/report">Report suspicious link</a>
+</div>`,
+    });
+}
+
+function checkAvailability(link) {
+    if (!link) {
+        return renderStatusHtml({
+            status: 404,
+            title: "Link not found",
+            message: "This QRQuick short link does not exist or was deleted by its creator.",
+        });
+    }
+
+    if (!link.isActive) {
+        return renderStatusHtml({
+            status: 410,
+            title: "Link paused",
+            message: "The creator of this QR code has temporarily paused redirection.",
+        });
+    }
+
+    if (link.expiresAt && link.expiresAt <= new Date()) {
+        return renderStatusHtml({
+            status: 410,
+            title: "Link expired",
+            message: "This dynamic QR code has reached its scheduled expiration date.",
+        });
+    }
+
+    if (link.maxClicks && link.clicks >= link.maxClicks) {
+        return renderStatusHtml({
+            status: 410,
+            title: "Scan limit reached",
+            message: "This dynamic link has reached the maximum number of clicks allowed by its creator.",
+        });
+    }
+
+    return null;
+}
+
+function resolveAndRedirect(request, link, redirectStatus = 307) {
+    const ua = request.headers.get("user-agent") || "";
+    const purpose = (request.headers.get("purpose") || request.headers.get("sec-purpose") || "").toLowerCase();
+    const uaInfo = parseUserAgent(ua);
+
+    // Smart Device Routing (iOS -> iosUrl, Android -> androidUrl, fallback -> longLink)
+    let rawDestination = link.longLink;
+    if (uaInfo.os === "iOS" && link.iosUrl) {
+        rawDestination = link.iosUrl;
+    } else if (uaInfo.os === "Android" && link.androidUrl) {
+        rawDestination = link.androidUrl;
+    }
+
+    const safeUrl = validateTargetUrl(rawDestination);
+    if (!safeUrl.valid) {
+        return renderStatusHtml({
+            status: 400,
+            title: "Blocked destination",
+            message: "This link destination failed safety validation and cannot be opened.",
+        });
+    }
+
+    const shouldTrack = !uaInfo.isBot && !purpose.includes("prefetch");
+
+    if (shouldTrack) {
+        const ip = getClientIp(request.headers);
+        const country = request.headers.get("x-vercel-ip-country")?.slice(0, 8) || null;
+        const cityRaw = request.headers.get("x-vercel-ip-city");
+        let city = null;
+        if (cityRaw) {
+            try {
+                city = decodeURIComponent(cityRaw).slice(0, 100);
+            } catch {
+                city = cityRaw.slice(0, 100);
+            }
+        }
+        const referrer = request.headers.get("referer")?.slice(0, 255) || null;
+        const visitorHash = hashDailyVisitor(ip, ua);
+
+        after(async () => {
+            try {
+                const db = getPrisma();
+                await db.$transaction([
+                    db.link.update({
+                        where: { id: link.id },
+                        data: { clicks: { increment: 1 } },
+                    }),
+                    db.scanEvent.create({
+                        data: {
+                            linkId: link.id,
+                            country,
+                            city,
+                            deviceType: uaInfo.deviceType,
+                            os: uaInfo.os,
+                            browser: uaInfo.browser,
+                            referrer,
+                            visitorHash,
+                        },
+                    }),
+                ]);
+            } catch (err) {
+                console.error("Non-blocking scan tracking error:", err);
+            }
+        });
+    }
+
+    return NextResponse.redirect(safeUrl.url, {
+        status: redirectStatus,
+        headers: {
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex, nofollow",
+        },
+    });
+}
+
+async function fetchLinkForRedirect(id) {
+    const prisma = getPrisma();
+    return prisma.link.findUnique({
+        where: { shortLink: id },
+        select: {
+            id: true,
+            shortLink: true,
+            longLink: true,
+            iosUrl: true,
+            androidUrl: true,
+            clicks: true,
+            maxClicks: true,
+            passwordHash: true,
+            label: true,
+            isActive: true,
+            expiresAt: true,
         },
     });
 }
@@ -92,111 +299,80 @@ export async function GET(request, context) {
     }
 
     try {
-        const prisma = getPrisma();
-        const link = await prisma.link.findUnique({
-            where: { shortLink: id },
-            select: {
-                id: true,
-                longLink: true,
-                isActive: true,
-                expiresAt: true,
-            },
-        });
+        const link = await fetchLinkForRedirect(id);
+        const blockedResponse = checkAvailability(link);
+        if (blockedResponse) return blockedResponse;
 
-        if (!link) {
-            return renderStatusHtml({
-                status: 404,
-                title: "Link not found",
-                message: "This QRQuick short link does not exist or was deleted by its creator.",
-            });
+        if (link.passwordHash) {
+            return renderPasswordGateHtml({ shortLink: link.shortLink, label: link.label, status: 200 });
         }
 
-        if (!link.isActive) {
-            return renderStatusHtml({
-                status: 410,
-                title: "Link paused",
-                message: "The creator of this QR code has temporarily paused redirection.",
-            });
-        }
-
-        if (link.expiresAt && link.expiresAt <= new Date()) {
-            return renderStatusHtml({
-                status: 410,
-                title: "Link expired",
-                message: "This dynamic QR code has reached its scheduled expiration date.",
-            });
-        }
-
-        const safeUrl = validateTargetUrl(link.longLink);
-        if (!safeUrl.valid) {
-            return renderStatusHtml({
-                status: 400,
-                title: "Blocked destination",
-                message: "This link destination failed safety validation and cannot be opened.",
-            });
-        }
-
-        const ua = request.headers.get("user-agent") || "";
-        const purpose = (request.headers.get("purpose") || request.headers.get("sec-purpose") || "").toLowerCase();
-        const uaInfo = parseUserAgent(ua);
-        const shouldTrack = !uaInfo.isBot && !purpose.includes("prefetch");
-
-        if (shouldTrack) {
-            const ip = getClientIp(request.headers);
-            const country = request.headers.get("x-vercel-ip-country")?.slice(0, 8) || null;
-            const cityRaw = request.headers.get("x-vercel-ip-city");
-            let city = null;
-            if (cityRaw) {
-                try {
-                    city = decodeURIComponent(cityRaw).slice(0, 100);
-                } catch {
-                    city = cityRaw.slice(0, 100);
-                }
-            }
-            const referrer = request.headers.get("referer")?.slice(0, 255) || null;
-            const visitorHash = hashDailyVisitor(ip, ua);
-
-            after(async () => {
-                try {
-                    const db = getPrisma();
-                    await db.$transaction([
-                        db.link.update({
-                            where: { id: link.id },
-                            data: { clicks: { increment: 1 } },
-                        }),
-                        db.scanEvent.create({
-                            data: {
-                                linkId: link.id,
-                                country,
-                                city,
-                                deviceType: uaInfo.deviceType,
-                                os: uaInfo.os,
-                                browser: uaInfo.browser,
-                                referrer,
-                                visitorHash,
-                            },
-                        }),
-                    ]);
-                } catch (err) {
-                    console.error("Non-blocking scan tracking error:", err);
-                }
-            });
-        }
-
-        return NextResponse.redirect(safeUrl.url, {
-            status: 307,
-            headers: {
-                "Cache-Control": "no-store, no-cache, must-revalidate",
-                "Referrer-Policy": "no-referrer",
-                "X-Robots-Tag": "noindex, nofollow",
-            },
-        });
+        return resolveAndRedirect(request, link, 307);
     } catch (error) {
         console.error("Redirect handler error:", error);
         return renderStatusHtml({
             status: 500,
             title: "Redirect error",
             message: "Something went wrong while resolving this QR code. Please try again.",
+        });
+    }
+}
+
+export async function POST(request, context) {
+    const { id } = await context.params;
+    if (!isValidShortCodeParam(id)) {
+        return renderStatusHtml({
+            status: 404,
+            title: "Link not found",
+            message: "This QRQuick short link does not exist or has an invalid code.",
+        });
+    }
+
+    const ip = getClientIp(request.headers);
+    const rate = checkRateLimit(`unlock:${id}:${ip}`, { limit: 10, windowMs: 5 * 60_000 });
+    if (!rate.allowed) {
+        return renderStatusHtml({
+            status: 429,
+            title: "Too many attempts",
+            message: "Too many password attempts. Please wait a few minutes and try again.",
+        });
+    }
+
+    if (!isDatabaseConfigured()) {
+        return renderStatusHtml({
+            status: 503,
+            title: "Service temporarily unavailable",
+            message: "Dynamic link lookup is temporarily offline.",
+        });
+    }
+
+    try {
+        const link = await fetchLinkForRedirect(id);
+        const blockedResponse = checkAvailability(link);
+        if (blockedResponse) return blockedResponse;
+
+        if (!link.passwordHash) {
+            return resolveAndRedirect(request, link, 303);
+        }
+
+        const formData = await request.formData();
+        const password = String(formData.get("password") || "");
+        if (!verifyLinkPassword(password, link.passwordHash)) {
+            return renderPasswordGateHtml({
+                shortLink: link.shortLink,
+                label: link.label,
+                errorMessage: "Incorrect password. Please check and try again.",
+                status: 401,
+            });
+        }
+
+        return resolveAndRedirect(request, link, 303);
+    } catch (error) {
+        console.error("Password unlock error:", error);
+        return renderStatusHtml({
+            status: 500,
+            title: "Unlock error",
+            message: "Unable to verify password right now. Please try again.",
         });
     }
 }

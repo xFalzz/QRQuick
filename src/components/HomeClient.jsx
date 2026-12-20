@@ -1,0 +1,504 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+    Archive,
+    ArrowRight,
+    BarChart3,
+    Check,
+    Code2,
+    Copy,
+    ExternalLink,
+    Link2,
+    QrCode,
+    RefreshCw,
+    ShieldCheck,
+    Sparkles,
+    Store,
+    Wifi,
+} from "lucide-react";
+import { useLang } from "./LanguageProvider";
+import HowItWorks from "./HowItWorks";
+import AccordionComponent from "./AccordionComponent";
+import { addHistoryEntry } from "@/features/qr-studio/history-store";
+import { normalizeUrlInput } from "@/lib/url-validation";
+
+export default function HomeClient() {
+    const { t, pick } = useLang();
+
+    const [quickUrl, setQuickUrl] = useState("");
+    const [quickAlias, setQuickAlias] = useState("");
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState(null);
+    const [created, setCreated] = useState(null);
+    const [copied, setCopied] = useState(false);
+
+    const handleQuickShorten = async (event) => {
+        event.preventDefault();
+        setError(null);
+        const normalized = normalizeUrlInput(quickUrl, { allowImplicitHttps: true });
+        if (!normalized) {
+            setError(pick("Enter a valid URL (e.g. https://example.com).", "Masukkan URL yang valid (mis. https://tokomu.id)."));
+            return;
+        }
+        setLoading(true);
+        try {
+            const res = await fetch("/api/links", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    longLink: normalized,
+                    customSlug: quickAlias.trim() || undefined,
+                    qrType: "shortener",
+                }),
+                signal: AbortSignal.timeout(10_000),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                setError(data?.message || pick("Could not shorten link.", "Gagal memperpendek link."));
+                return;
+            }
+            const shortUrl = `${window.location.origin}/${data.shortLink}`;
+            setCreated({ ...data, shortUrl });
+            addHistoryEntry({
+                id: data.id,
+                qrType: "url",
+                mode: "dynamic",
+                shortLink: data.shortLink,
+                editToken: data.editToken,
+                encodedValue: shortUrl,
+                longLink: data.longLink,
+                isActive: data.isActive,
+                createdAt: data.createdAt,
+            });
+        } catch {
+            setError(pick("Could not reach the link service right now.", "Layanan short link sedang tidak dapat dihubungi."));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleCopy = async () => {
+        if (!created?.shortUrl) return;
+        try {
+            await navigator.clipboard.writeText(created.shortUrl);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // ignore
+        }
+    };
+
+    const platformModules = [
+        {
+            href: "/studio",
+            icon: QrCode,
+            tag: pick("14 QR Types", "14 Tipe QR"),
+            title: pick("Pro QR Studio", "QR Studio Pro"),
+            desc: pick(
+                "Create static or dynamic QR codes with contrast checks, live decoder verification, SVG/2048px PNG, A6 standee PDF, and A4 sticker sheets.",
+                "Buat QR statis atau dinamis dengan cek kontras, verifikasi pemindai langsung, SVG/PNG 2048px, PDF standee A6, dan lembar stiker A4.",
+            ),
+        },
+        {
+            href: "/shorten",
+            icon: Link2,
+            tag: pick("Smart Links", "Link Cerdas"),
+            title: pick("Smart URL Shortener", "Pemendek URL Cerdas"),
+            desc: pick(
+                "Shorten URLs with custom aliases, UTM campaign tags, password gates, click limits, scheduled expiry, and iOS/Android OS routing.",
+                "Perpendek URL dengan alias kustom, tag UTM, kunci sandi, batas klik, kedaluwarsa terjadwal, serta routing otomatis iOS/Android.",
+            ),
+        },
+        {
+            href: "/track",
+            icon: BarChart3,
+            tag: pick("Analytics & Scan", "Analitik & Scan"),
+            title: pick("Live Analytics & Scanner", "Analitik & Pemindai QR"),
+            desc: pick(
+                "Inspect 14-day scan graphs, device and country breakdowns, export CSV reports, update destinations, or decode QR codes via camera.",
+                "Pantau grafik scan 14 hari, rincian perangkat dan negara, ekspor CSV, ubah tujuan link, atau pindai QR dari kamera secara privat.",
+            ),
+        },
+        {
+            href: "/bulk",
+            icon: Archive,
+            tag: pick("Up to 100 / ZIP", "Hingga 100 / ZIP"),
+            title: pick("Bulk CSV-to-ZIP", "Generator CSV Massal"),
+            desc: pick(
+                "Batch-generate up to 100 print-ready PNG or vector SVG QR codes from CSV lines locally in your browser with a manifest CSV.",
+                "Hasilkan hingga 100 QR code PNG atau SVG vektor siap cetak sekaligus dari daftar CSV secara lokal di browser lengkap dengan manifest.",
+            ),
+        },
+        {
+            href: "/qris",
+            icon: Store,
+            tag: pick("CRC-16 Verified", "Verifikasi CRC-16"),
+            title: pick("QRIS Cashier Standee", "Pembuat Standee QRIS"),
+            desc: pick(
+                "Format official merchant QRIS images into crisp A6/A5 counter standees with EMVCo CRC-16 validation and byte-for-byte round-trip checks.",
+                "Ubah gambar QRIS resmi menjadi kartu standee kasir A6/A5 yang tajam dengan validasi CRC-16 EMVCo dan verifikasi byte-for-byte.",
+            ),
+        },
+        {
+            href: "/ai",
+            icon: Sparkles,
+            tag: pick("Gemini AI", "Gemini AI"),
+            title: pick("AI Studio", "AI Studio"),
+            desc: pick(
+                "Extract vCard, WiFi, or Event details from photos, generate print-safe Brand-DNA palettes, and draft multi-channel UTM campaigns.",
+                "Ekstrak vCard, WiFi, atau jadwal acara dari foto, buat palet warna Brand-DNA aman cetak, dan susun draf kampanye UTM multi-kanal.",
+            ),
+        },
+    ];
+
+    const quickTools = [
+        { href: "/tools/wifi-qr", label: "WiFi QR Generator" },
+        { href: "/tools/whatsapp-qr", label: "WhatsApp QR Generator" },
+        { href: "/tools/vcard-qr", label: "vCard Contact QR" },
+        { href: "/tools/url-shortener", label: "Smart URL Shortener" },
+        { href: "/tools/event-qr", label: "Calendar Event QR" },
+    ];
+
+    return (
+        <div className="pb-16">
+            {/* Editorial Split Hero */}
+            <section className="mx-auto max-w-6xl px-4 pt-10 sm:px-6 sm:pt-14">
+                <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+                    <div className="lg:col-span-7">
+                        <span className="inline-flex items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
+                            {t.hero.badge}
+                        </span>
+                        <h1 className="mt-4 font-[family-name:var(--font-display)] text-4xl leading-[1.03] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-6xl">
+                            {t.hero.title}
+                        </h1>
+                        <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--ink-secondary)] sm:text-lg">
+                            {t.hero.subtitle}
+                        </p>
+
+                        <div className="mt-7 flex flex-wrap items-center gap-3">
+                            <Link
+                                href="/studio"
+                                className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-6 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-solid-hover)]"
+                            >
+                                <QrCode className="h-4 w-4" aria-hidden="true" />
+                                {t.hero.ctaStudio}
+                            </Link>
+                            <Link
+                                href="/shorten"
+                                className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                            >
+                                <Link2 className="h-4 w-4" aria-hidden="true" />
+                                {t.hero.ctaShorten}
+                            </Link>
+                            <Link
+                                href="/ai"
+                                className="inline-flex min-h-12 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-[var(--brand-accent)] hover:underline"
+                            >
+                                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                                {t.hero.ctaAi}
+                                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                            </Link>
+                        </div>
+
+                        <dl className="mt-8 grid grid-cols-1 gap-3 border-t border-[var(--border-hairline)] pt-5 text-xs sm:grid-cols-3">
+                            <div>
+                                <dt className="font-mono font-semibold text-[var(--ink-primary)]">
+                                    {pick("Zero Hidden Redirects", "Tanpa Redirect Tersembunyi")}
+                                </dt>
+                                <dd className="mt-0.5 text-[var(--ink-secondary)]">
+                                    {pick("Static QR codes stay offline forever.", "QR statis aktif permanen tanpa kedaluwarsa.")}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt className="font-mono font-semibold text-[var(--ink-primary)]">
+                                    {pick("Print-Shop Vector & PDF", "Vektor & PDF Siap Cetak")}
+                                </dt>
+                                <dd className="mt-0.5 text-[var(--ink-secondary)]">
+                                    {pick("2048px PNG, SVG, A6 standees & A4 sheets.", "PNG 2048px, SVG, standee A6 & stiker A4.")}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt className="font-mono font-semibold text-[var(--ink-primary)]">
+                                    {pick("API & AI Agent Ready", "Siap API & AI Agent")}
+                                </dt>
+                                <dd className="mt-0.5 text-[var(--ink-secondary)]">
+                                    {pick("REST API v1, /llms.txt & Gemini Studio.", "REST API v1, /llms.txt & Gemini Studio.")}
+                                </dd>
+                            </div>
+                        </dl>
+                    </div>
+
+                    {/* Right Column: Instant Quick Shortener Proof Card */}
+                    <div className="proof-frame rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6 lg:col-span-5">
+                        <div className="flex items-center justify-between gap-2">
+                            <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
+                                {t.quickShorten.title}
+                            </h2>
+                            <span className="rounded-md bg-[var(--brand-tint)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--brand-accent)]">
+                                Free · Live
+                            </span>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                            {t.quickShorten.desc}
+                        </p>
+
+                        <form onSubmit={handleQuickShorten} noValidate className="mt-4 space-y-3">
+                            <div>
+                                <label htmlFor="home-quick-url" className="sr-only">
+                                    Destination URL
+                                </label>
+                                <input
+                                    id="home-quick-url"
+                                    type="url"
+                                    inputMode="url"
+                                    required
+                                    className="qr-input text-sm"
+                                    placeholder={t.quickShorten.placeholder}
+                                    value={quickUrl}
+                                    onChange={(e) => setQuickUrl(e.target.value)}
+                                />
+                            </div>
+                            <div className="flex items-center">
+                                <span className="inline-flex min-h-11 items-center rounded-l-lg border border-r-0 border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 font-mono text-xs text-[var(--ink-secondary)]">
+                                    /
+                                </span>
+                                <label htmlFor="home-quick-alias" className="sr-only">
+                                    Custom alias
+                                </label>
+                                <input
+                                    id="home-quick-alias"
+                                    type="text"
+                                    className="qr-input rounded-l-none font-mono text-sm"
+                                    placeholder={t.quickShorten.aliasPlaceholder}
+                                    value={quickAlias}
+                                    onChange={(e) => setQuickAlias(e.target.value)}
+                                />
+                            </div>
+
+                            {error ? (
+                                <p role="alert" className="text-xs font-medium text-[var(--status-danger)]">
+                                    {error}
+                                </p>
+                            ) : null}
+
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-solid-hover)] disabled:opacity-50"
+                            >
+                                {loading ? (
+                                    <>
+                                        <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                        {t.quickShorten.working}
+                                    </>
+                                ) : (
+                                    <>
+                                        <Link2 className="h-4 w-4" aria-hidden="true" />
+                                        {t.quickShorten.submit}
+                                    </>
+                                )}
+                            </button>
+                        </form>
+
+                        {created ? (
+                            <div className="mt-4 rounded-lg border border-[var(--status-good)] bg-[var(--status-good-bg)] p-3">
+                                <div className="flex items-center gap-2">
+                                    <a
+                                        href={created.shortUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex min-w-0 flex-1 items-center gap-1 truncate font-mono text-xs font-semibold text-[var(--brand-accent)] hover:underline"
+                                    >
+                                        <span className="truncate">{created.shortUrl}</span>
+                                        <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    </a>
+                                    <button
+                                        type="button"
+                                        onClick={handleCopy}
+                                        className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+                                    >
+                                        {copied ? (
+                                            <Check className="h-3.5 w-3.5 text-[var(--status-good)]" aria-hidden="true" />
+                                        ) : (
+                                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                        )}
+                                        {copied ? pick("Copied", "Disalin") : pick("Copy", "Salin")}
+                                    </button>
+                                </div>
+                                <div className="mt-2 flex items-center justify-between text-xs">
+                                    <Link
+                                        href={`/track?code=${encodeURIComponent(created.shortLink)}`}
+                                        className="font-semibold text-[var(--brand-accent)] hover:underline"
+                                    >
+                                        {pick("View analytics ->", "Lihat analitik ->")}
+                                    </Link>
+                                    <Link href="/shorten" className="text-[var(--ink-secondary)] hover:underline">
+                                        {pick("Add password / routing", "Tambah sandi / routing")}
+                                    </Link>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="mt-4 flex items-center justify-between border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
+                                <span>{pick("Need password gate or iOS/Android routing?", "Butuh sandi atau routing iOS/Android?")}</span>
+                                <Link href="/shorten" className="font-semibold text-[var(--brand-accent)] hover:underline">
+                                    {pick("Advanced ->", "Lanjutan ->")}
+                                </Link>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </section>
+
+            {/* 6-Module Platform Capabilities Grid */}
+            <section className="mx-auto mt-16 max-w-6xl px-4 sm:px-6">
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                    <div className="max-w-2xl">
+                        <h2 className="font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
+                            {pick("One coherent platform from print desk to analytics", "Satu platform terpadu dari meja cetak hingga analitik")}
+                        </h2>
+                        <p className="mt-2 text-base text-[var(--ink-secondary)]">
+                            {pick(
+                                "Every tool shares the same Optical Print Proof rigor, contrast safety, and instant zero-signup accessibility.",
+                                "Setiap modul berbagi standar Optical Print Proof, validasi kontras cetak, dan akses instan tanpa daftar akun wajib.",
+                            )}
+                        </p>
+                    </div>
+                    <Link
+                        href="/use-cases"
+                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--brand-accent)] hover:underline"
+                    >
+                        {pick("Explore industry use cases", "Lihat studi kasus industri")}
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                </div>
+
+                <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                    {platformModules.map((mod) => {
+                        const Icon = mod.icon;
+                        return (
+                            <Link
+                                key={mod.href}
+                                href={mod.href}
+                                className="group flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 transition-colors hover:border-[var(--brand-solid)]"
+                            >
+                                <div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--brand-tint)] text-[var(--brand-accent)]">
+                                            <Icon className="h-5 w-5" aria-hidden="true" />
+                                        </span>
+                                        <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink-secondary)]">
+                                            {mod.tag}
+                                        </span>
+                                    </div>
+                                    <h3 className="mt-4 font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)] group-hover:text-[var(--brand-accent)]">
+                                        {mod.title}
+                                    </h3>
+                                    <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-secondary)]">
+                                        {mod.desc}
+                                    </p>
+                                </div>
+                                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[var(--brand-accent)]">
+                                    {pick("Open tool", "Buka alat")}
+                                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                                </span>
+                            </Link>
+                        );
+                    })}
+                </div>
+            </section>
+
+            {/* Quick Dedicated Generators Strip */}
+            <section className="mx-auto mt-14 max-w-6xl px-4 sm:px-6">
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                            <Wifi className="h-5 w-5 text-[var(--brand-accent)]" aria-hidden="true" />
+                            <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
+                                {pick("Dedicated Quick Generators", "Generator Khusus Siap Pakai")}
+                            </h2>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {quickTools.map((item) => (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    className="inline-flex min-h-10 items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
+                                >
+                                    {item.label}
+                                </Link>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* Static vs Dynamic Transparency */}
+            <HowItWorks />
+
+            {/* Developers & Trust Strip */}
+            <section className="mx-auto mt-20 max-w-6xl px-4 sm:px-6">
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+                        <Code2 className="h-6 w-6 text-[var(--brand-accent)]" aria-hidden="true" />
+                        <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
+                            {pick("Built for Developers & AI Agents", "Dirancang untuk Developer & AI Agent")}
+                        </h2>
+                        <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-secondary)]">
+                            {pick(
+                                "Create and inspect trackable short links via clean JSON REST endpoints, check uptime at /api/health, and discover capabilities via /llms.txt.",
+                                "Buat dan pantau short link lewat REST API JSON yang rapi, cek kesehatan sistem di /api/health, serta dokumentasi ramah AI di /llms.txt.",
+                            )}
+                        </p>
+                        <div className="mt-4 flex flex-wrap gap-3">
+                            <Link
+                                href="/developers"
+                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--ink-primary)] px-4 text-xs font-semibold text-[var(--bg-surface)] hover:opacity-90"
+                            >
+                                {pick("Read API Docs", "Baca Dokumentasi API")}
+                                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
+                            <a
+                                href="/llms.txt"
+                                className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-strong)] px-4 font-mono text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                            >
+                                /llms.txt
+                            </a>
+                        </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+                        <ShieldCheck className="h-6 w-6 text-[var(--status-good)]" aria-hidden="true" />
+                        <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
+                            {pick("Security-First Architecture", "Arsitektur Mengutamakan Keamanan")}
+                        </h2>
+                        <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-secondary)]">
+                            {pick(
+                                "Strict SSRF/XSS URL filtering, scrypt password hashing, SHA-256 edit tokens, daily salted visitor hashing (no raw IPs), and GDPR / UU PDP alignment.",
+                                "Filter URL anti-SSRF/XSS ketat, hashing sandi scrypt, token edit SHA-256, pencatatan pengunjung tanpa IP mentah, dan selaras GDPR / UU PDP.",
+                            )}
+                        </p>
+                        <div className="mt-4 flex flex-wrap gap-3">
+                            <Link
+                                href="/security"
+                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-4 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                            >
+                                {pick("Security Architecture", "Arsitektur Keamanan")}
+                            </Link>
+                            <Link
+                                href="/pricing"
+                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-[var(--brand-accent)] hover:underline"
+                            >
+                                {pick("See Free vs Pro Roadmap ->", "Lihat Paket Gratis & Roadmap Pro ->")}
+                            </Link>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* FAQ */}
+            <AccordionComponent />
+        </div>
+    );
+}

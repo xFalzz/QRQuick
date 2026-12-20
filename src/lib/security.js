@@ -27,6 +27,22 @@ export function verifyTokenHash(providedToken, storedHash) {
     return crypto.timingSafeEqual(a, b);
 }
 
+export function hashLinkPassword(password) {
+    const salt = crypto.randomBytes(16).toString("hex");
+    const derived = crypto.scryptSync(String(password), salt, 32).toString("hex");
+    return `${salt}:${derived}`;
+}
+
+export function verifyLinkPassword(password, storedHash) {
+    if (!password || !storedHash || !storedHash.includes(":")) return false;
+    const [salt, expectedHex] = storedHash.split(":");
+    if (!salt || !expectedHex) return false;
+    const derived = crypto.scryptSync(String(password), salt, 32);
+    const expected = Buffer.from(expectedHex, "hex");
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+}
+
 export function hashDailyVisitor(ip, userAgent) {
     const day = new Date().toISOString().slice(0, 10);
     const salt = process.env.ANALYTICS_SALT || "qrquick-default-daily-salt";

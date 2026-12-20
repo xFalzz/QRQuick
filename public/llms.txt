@@ -1,0 +1,22 @@
+# QRQuick — Print-Ready QR Code Studio & Smart Link Platform
+
+> QRQuick (https://qrquicks.vercel.app) is a free, ad-free web platform for creating permanent static QR codes, trackable dynamic short links, bulk QR batches, verified QRIS cashier standees, and AI-assisted campaigns.
+
+## Core Web Pages
+- `/`: Official homepage with quick URL shortener and platform overview
+- `/studio`: Full print-ready QR Code Studio (14 types, custom logo, CTA frames, 512-2048px PNG/WEBP, vector SVG, Print PDF standee & A4 sticker sheet, live jsQR scannability check)
+- `/shorten`: Smart URL Shortener (custom alias, UTM builder, expiration date, click caps, password protection, iOS/Android smart device routing)
+- `/track`: Link analytics inspector, QR image upload decoder, live camera scanner, and dynamic link editor
+- `/bulk`: Bulk CSV-to-ZIP QR generator (up to 100 items per batch)
+- `/qris`: EMVCo CRC-16 verified QRIS print-card standee beautifier (preserves merchant payment payload byte-for-byte)
+- `/ai`: Gemini AI Studio (Photo-to-QR extraction, Brand-DNA WCAG auto-styler, AI campaign UTM planner)
+- `/tools/wifi-qr`, `/tools/whatsapp-qr`, `/tools/vcard-qr`, `/tools/url-shortener`, `/tools/event-qr`: Dedicated intent landing pages
+- `/developers`: REST API v1 documentation and AI Agent / MCP integration blueprint
+- `/pricing`, `/use-cases`, `/about`, `/security`, `/privacy`, `/terms`, `/report`: Business, legal, and trust pages
+
+## Public REST Endpoints
+- `POST /api/links`: Create a validated dynamic short link (returns shortLink and one-time editToken)
+- `GET /api/links/{shortCode}`: Retrieve 30-day scan analytics and metadata for a specific short code
+- `PATCH /api/links/{shortCode}`: Update destination, device routes, active status, or expiry (requires `X-Edit-Token`)
+- `DELETE /api/links/{shortCode}`: Permanently delete a link (requires `X-Edit-Token`)
+- `GET /api/health`: Service and database health check

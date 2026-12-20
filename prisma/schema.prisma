@@ -10,6 +10,10 @@ model Link {
   id            String      @id @default(cuid())
   shortLink     String      @unique @db.VarChar(64)
   longLink      String      @db.VarChar(2048)
+  iosUrl        String?     @db.VarChar(2048)
+  androidUrl    String?     @db.VarChar(2048)
+  passwordHash  String?     @db.VarChar(128)
+  maxClicks     Int?
   clicks        Int         @default(0)
   qrType        String      @default("url") @db.VarChar(32)
   label         String?     @db.VarChar(120)
@@ -37,4 +41,17 @@ model ScanEvent {
   visitorHash String?  @db.VarChar(64)
 
   @@index([linkId, scannedAt])
+}
+
+model AbuseReport {
+  id             String   @id @default(cuid())
+  shortLink      String?  @db.VarChar(64)
+  targetUrl      String   @db.VarChar(2048)
+  reason         String   @db.VarChar(64)
+  details        String?  @db.VarChar(1000)
+  reporterIpHash String?  @db.VarChar(64)
+  status         String   @default("open") @db.VarChar(24)
+  createdAt      DateTime @default(now())
+
+  @@index([status, createdAt])
 }
