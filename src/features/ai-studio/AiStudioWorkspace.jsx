@@ -1,27 +1,32 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
     ArrowRight,
     Camera,
     CheckCircle2,
     Lock,
+    LogIn,
     Palette,
     RefreshCw,
     ShieldAlert,
+    ShieldCheck,
     Sparkles,
     Target,
     Upload,
+    UserPlus,
 } from "lucide-react";
+import { authClient } from "@/lib/auth-client";
 import { useLang } from "@/components/LanguageProvider";
 import { safeReadJson } from "@/lib/utils";
 
-const MAX_AI_IMAGE_DIM = 1600;
+const MAX_AI_IMAGE_DIM = 1280;
 const ALLOWED_AI_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 async function compressPhotoForAi(file) {
-    // Downscale large camera photos client-side so base64 JSON stays well under Vercel's 4.5 MB limit
+    // Downscale camera photos to crisp OCR dimensions so uploads stay fast (<500 KB) and never hit Vercel 4.5 MB limit
     try {
         const bitmap = await createImageBitmap(file);
         const maxSide = Math.max(bitmap.width, bitmap.height);
@@ -38,9 +43,8 @@ async function compressPhotoForAi(file) {
         ctx.drawImage(bitmap, 0, 0, width, height);
         bitmap.close();
 
-        // Use JPEG 0.85 for photos/large images to keep payload compact and crisp for OCR
-        const outputMime = file.type === "image/png" && file.size < 900_000 ? "image/png" : "image/jpeg";
-        const dataUrl = outputMime === "image/jpeg" ? canvas.toDataURL("image/jpeg", 0.85) : canvas.toDataURL("image/png");
+        const outputMime = file.type === "image/png" && file.size < 600_000 ? "image/png" : "image/jpeg";
+        const dataUrl = outputMime === "image/jpeg" ? canvas.toDataURL("image/jpeg", 0.84) : canvas.toDataURL("image/png");
         return { dataUrl, mimeType: outputMime };
     } catch {
         const dataUrl = await new Promise((resolve, reject) => {
@@ -53,11 +57,20 @@ async function compressPhotoForAi(file) {
     }
 }
 
-export default function AiStudioWorkspace() {
+export default function AiStudioWorkspace({ initialUser = null }) {
     const router = useRouter();
     const { lang, pick } = useLang();
+    const { data: liveSession } = authClient.useSession();
 
-    const [status, setStatus] = useState({ loaded: false, configured: false, limits: { perMinute: 8, perDay: 40 } });
+    const activeUser = liveSession?.user || initialUser;
+    const isAuthenticated = Boolean(activeUser?.id || activeUser?.email);
+
+    const [status, setStatus] = useState({
+        loaded: false,
+        configured: false,
+        limits: { perMinute: 8, perDay: 40 },
+    });
+    const [remainingToday, setRemainingToday] = useState(null);
     const [activeTab, setActiveTab] = useState("extract");
     const tabRefs = useRef({});
     const tabIds = ["extract", "brand", "campaign"];
@@ -81,6 +94,7 @@ export default function AiStudioWorkspace() {
 
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [needsRelogin, setNeedsRelogin] = useState(false);
 
     const defaultMood = pick("clean, modern, trustworthy", "bersih, modern, terpercaya");
     const activeMood = moodTouched ? customMood : defaultMood;
@@ -110,7 +124,6 @@ export default function AiStudioWorkspace() {
                 setStatus({
                     loaded: true,
                     configured: Boolean(data?.configured),
-                    models: data?.models || {},
                     limits: data?.limits || { perMinute: 8, perDay: 40 },
                 });
             })
@@ -125,6 +138,7 @@ export default function AiStudioWorkspace() {
     const handleExtract = async (event) => {
         event.preventDefault();
         setError(null);
+        setNeedsRelogin(false);
         if (!extractFile) {
             setError(pick("Choose a photo first (PNG, JPG, or WEBP).", "Pilih foto terlebih dahulu (PNG, JPG, atau WEBP)."));
             return;
@@ -159,27 +173,41 @@ export default function AiStudioWorkspace() {
                     mimeType,
                     imageBase64: dataUrl,
                 }),
-                signal: AbortSignal.timeout(25_000),
+                signal: AbortSignal.timeout(50_000),
             });
             const data = await safeReadJson(res);
+            if (res.status === 401) {
+                setNeedsRelogin(true);
+                setError(
+                    pick(
+                        "Please sign in to your QRQuick account to use QRQuick AI Vision.",
+                        "Silakan masuk ke akun QRQuick Anda untuk menggunakan QRQuick AI Vision.",
+                    ),
+                );
+                return;
+            }
             if (!res.ok || !data?.data) {
                 setError(
                     data?.message ||
-                        pick("Extraction failed. Please try another photo.", "Ekstraksi gagal. Silakan coba foto lain."),
+                        pick(
+                            "QRQuick AI could not extract data from this photo. Please try a clearer image.",
+                            "QRQuick AI gagal mengekstrak data dari foto ini. Silakan coba gambar yang lebih jelas.",
+                        ),
                 );
                 return;
             }
             setExtractResult(data);
+            if (typeof data.remainingToday === "number") setRemainingToday(data.remainingToday);
         } catch (err) {
             if (err instanceof DOMException && err.name === "TimeoutError") {
                 setError(
                     pick(
-                        "AI extraction timed out. Please try again with a clearer photo.",
-                        "Ekstraksi AI habis waktu. Silakan coba lagi dengan foto yang lebih jelas.",
+                        "QRQuick AI extraction timed out. Please try again with a clearer photo.",
+                        "Ekstraksi QRQuick AI habis waktu. Silakan coba lagi dengan foto yang lebih jelas.",
                     ),
                 );
             } else {
-                setError(pick("Could not reach the AI extraction endpoint.", "Tidak dapat menghubungi layanan ekstraksi AI."));
+                setError(pick("Could not reach the QRQuick AI service. Please try again.", "Tidak dapat menghubungi layanan QRQuick AI. Silakan coba lagi."));
             }
         } finally {
             setIsLoading(false);
@@ -189,6 +217,7 @@ export default function AiStudioWorkspace() {
     const handleBrandStyle = async (event) => {
         event.preventDefault();
         setError(null);
+        setNeedsRelogin(false);
         if (!brandName.trim() || !industry.trim()) {
             setError(pick("Enter both your brand name and industry.", "Masukkan nama brand dan bidang usaha Anda."));
             return;
@@ -205,22 +234,33 @@ export default function AiStudioWorkspace() {
                     mood: activeMood,
                     language: lang,
                 }),
-                signal: AbortSignal.timeout(22_000),
+                signal: AbortSignal.timeout(50_000),
             });
             const data = await safeReadJson(res);
+            if (res.status === 401) {
+                setNeedsRelogin(true);
+                setError(
+                    pick(
+                        "Please sign in to your QRQuick account to use QRQuick AI Brand-DNA.",
+                        "Silakan masuk ke akun QRQuick Anda untuk menggunakan QRQuick AI Brand-DNA.",
+                    ),
+                );
+                return;
+            }
             if (!res.ok || !data?.style) {
                 setError(
                     data?.message ||
-                        pick("Style generation failed. Please try again.", "Pembuatan gaya gagal. Silakan coba lagi."),
+                        pick("QRQuick AI style generation failed. Please try again.", "Pembuatan gaya QRQuick AI gagal. Silakan coba lagi."),
                 );
                 return;
             }
             setBrandResult(data);
+            if (typeof data.remainingToday === "number") setRemainingToday(data.remainingToday);
         } catch (err) {
             if (err instanceof DOMException && err.name === "TimeoutError") {
-                setError(pick("AI request timed out. Please try again.", "Permintaan AI habis waktu. Silakan coba lagi."));
+                setError(pick("QRQuick AI request timed out. Please try again.", "Permintaan QRQuick AI habis waktu. Silakan coba lagi."));
             } else {
-                setError(pick("Could not reach the Brand-DNA endpoint.", "Tidak dapat menghubungi layanan Brand-DNA AI."));
+                setError(pick("Could not reach the QRQuick AI Brand-DNA service.", "Tidak dapat menghubungi layanan QRQuick AI Brand-DNA."));
             }
         } finally {
             setIsLoading(false);
@@ -230,6 +270,7 @@ export default function AiStudioWorkspace() {
     const handleCampaign = async (event) => {
         event.preventDefault();
         setError(null);
+        setNeedsRelogin(false);
         if (!baseUrl.trim() || brief.trim().length < 8) {
             setError(
                 pick(
@@ -250,22 +291,33 @@ export default function AiStudioWorkspace() {
                     brief,
                     language: lang,
                 }),
-                signal: AbortSignal.timeout(22_000),
+                signal: AbortSignal.timeout(50_000),
             });
             const data = await safeReadJson(res);
+            if (res.status === 401) {
+                setNeedsRelogin(true);
+                setError(
+                    pick(
+                        "Please sign in to your QRQuick account to use QRQuick AI Campaign Planner.",
+                        "Silakan masuk ke akun QRQuick Anda untuk menggunakan QRQuick AI Campaign Planner.",
+                    ),
+                );
+                return;
+            }
             if (!res.ok || !data?.items) {
                 setError(
                     data?.message ||
-                        pick("Campaign draft failed. Please try again.", "Penyusunan draf kampanye gagal. Silakan coba lagi."),
+                        pick("QRQuick AI campaign draft failed. Please try again.", "Penyusunan draf kampanye QRQuick AI gagal. Silakan coba lagi."),
                 );
                 return;
             }
             setCampaignResult(data);
+            if (typeof data.remainingToday === "number") setRemainingToday(data.remainingToday);
         } catch (err) {
             if (err instanceof DOMException && err.name === "TimeoutError") {
-                setError(pick("AI request timed out. Please try again.", "Permintaan AI habis waktu. Silakan coba lagi."));
+                setError(pick("QRQuick AI request timed out. Please try again.", "Permintaan QRQuick AI habis waktu. Silakan coba lagi."));
             } else {
-                setError(pick("Could not reach the Campaign Planner endpoint.", "Tidak dapat menghubungi layanan AI Campaign Planner."));
+                setError(pick("Could not reach the QRQuick AI Campaign Planner.", "Tidak dapat menghubungi layanan QRQuick AI Campaign Planner."));
             }
         } finally {
             setIsLoading(false);
@@ -298,17 +350,118 @@ export default function AiStudioWorkspace() {
     };
 
     const tabs = [
-        { id: "extract", label: pick("Photo-to-QR Vision", "Foto ke QR (Vision)"), icon: Camera },
+        { id: "extract", label: pick("QRQuick AI Vision", "QRQuick AI Vision"), icon: Camera },
         { id: "brand", label: pick("Brand-DNA Styler", "Gaya Brand-DNA"), icon: Palette },
         { id: "campaign", label: pick("Campaign & UTM Planner", "Perencana Kampanye & UTM"), icon: Target },
     ];
 
+    // Public SSR-friendly preview + Member Access Gate when signed out
+    if (!isAuthenticated) {
+        const capabilities = [
+            {
+                icon: Camera,
+                title: pick("QRQuick AI Vision (Photo-to-QR)", "QRQuick AI Vision (Foto ke QR)"),
+                desc: pick(
+                    "Upload a business card, WiFi router sticker, or event poster. QRQuick AI reads every field cleanly and opens it pre-filled inside QR Studio.",
+                    "Unggah foto kartu nama, stiker router WiFi, atau poster acara. QRQuick AI membaca setiap kolom dengan rapi lalu membukanya siap cetak di QR Studio.",
+                ),
+            },
+            {
+                icon: Palette,
+                title: pick("QRQuick AI Brand-DNA Styler", "QRQuick AI Gaya Brand-DNA"),
+                desc: pick(
+                    "Describe your brand and receive WCAG contrast-verified (>= 4.5:1) QR color palettes, module shapes, and scan CTA captions guaranteed to scan cleanly.",
+                    "Deskripsikan brand Anda dan dapatkan palet warna QR terverifikasi kontras WCAG (>= 4.5:1), bentuk modul, dan teks CTA pindai yang dijamin terbaca.",
+                ),
+            },
+            {
+                icon: Target,
+                title: pick("QRQuick AI Campaign & UTM Planner", "QRQuick AI Perencana Kampanye & UTM"),
+                desc: pick(
+                    "Turn a short campaign brief into channel-by-channel aliases, clean UTM parameters, and print CTAs in safe draft mode ready for Smart Shortener.",
+                    "Ubah ringkasan kampanye menjadi alias per kanal, parameter UTM rapi, dan CTA cetak dalam mode draf aman yang siap dibuat di Smart Shortener.",
+                ),
+            },
+        ];
+
+        return (
+            <div className="space-y-8">
+                {/* Signature QRQuick AI Member Access Gate */}
+                <div className="proof-frame rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 shadow-xs sm:p-8">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-tint)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--brand-accent)]">
+                            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                            {pick("Free QRQuick Account Required", "Khusus Akun QRQuick (Gratis)")}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[var(--status-good-bg)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--status-good)]">
+                            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            {pick("40 Free AI Requests / Day · Zero API Key Setup", "40 Permintaan AI Gratis / Hari · Tanpa Atur API Key")}
+                        </span>
+                    </div>
+
+                    <h2 className="mt-4 font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
+                        {pick("Sign in to unlock QRQuick AI Studio", "Masuk untuk membuka QRQuick AI Studio")}
+                    </h2>
+                    <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-base">
+                        {pick(
+                            "To keep QRQuick AI fast, abuse-free, and completely free without asking for your own API keys, AI Studio is reserved for signed-in QRQuick members. Creating an account takes 15 seconds and also syncs your dynamic QR codes across devices.",
+                            "Agar QRQuick AI tetap cepat, bebas penyalahgunaan, dan 100% gratis tanpa meminta API key pribadi Anda, AI Studio hanya tersedia bagi pengguna yang sudah masuk akun QRQuick. Pendaftaran gratis hanya butuh 15 detik sekaligus menyinkronkan QR dinamis Anda lintas perangkat.",
+                        )}
+                    </p>
+
+                    <div className="mt-6 flex flex-wrap items-center gap-3">
+                        <Link
+                            href="/login?next=/ai"
+                            className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-6 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-solid-hover)]"
+                        >
+                            <LogIn className="h-4 w-4" aria-hidden="true" />
+                            {pick("Sign In to Use QRQuick AI", "Masuk untuk Pakai QRQuick AI")}
+                        </Link>
+                        <Link
+                            href="/register?next=/ai"
+                            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-5 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                        >
+                            <UserPlus className="h-4 w-4" aria-hidden="true" />
+                            {pick("Create Free Account", "Daftar Akun Gratis")}
+                        </Link>
+                    </div>
+                </div>
+
+                {/* Crawlable Feature Overview (Great for Visitors, SEO & GEO) */}
+                <section aria-label={pick("Included in QRQuick AI Studio", "Fitur dalam QRQuick AI Studio")}>
+                    <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
+                        {pick("What you unlock with a free QRQuick account", "Yang langsung Anda dapatkan dengan akun gratis QRQuick")}
+                    </h2>
+                    <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-3">
+                        {capabilities.map((cap) => {
+                            const Icon = cap.icon;
+                            return (
+                                <article
+                                    key={cap.title}
+                                    className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+                                >
+                                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--brand-tint)] text-[var(--brand-accent)]">
+                                        <Icon className="h-5 w-5" aria-hidden="true" />
+                                    </span>
+                                    <h3 className="mt-3 font-[family-name:var(--font-display)] text-xl font-bold text-[var(--ink-primary)]">
+                                        {cap.title}
+                                    </h3>
+                                    <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-secondary)]">{cap.desc}</p>
+                                </article>
+                            );
+                        })}
+                    </div>
+                </section>
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-6">
-            {/* Security & Server Status Banner */}
+            {/* Security & Account Quota Banner */}
             <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                             <span
                                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs font-semibold ${
@@ -323,25 +476,30 @@ export default function AiStudioWorkspace() {
                                     <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
                                 )}
                                 {!status.loaded
-                                    ? pick("Checking AI status...", "Memeriksa status AI...")
+                                    ? pick("Checking QRQuick AI status...", "Memeriksa status QRQuick AI...")
                                     : status.configured
-                                      ? pick("Server Gemini AI Active", "Server Gemini AI Aktif")
-                                      : pick("Server GEMINI_API_KEY Not Yet Configured", "GEMINI_API_KEY Server Belum Diatur")}
+                                      ? pick("QRQuick AI Active", "QRQuick AI Aktif")
+                                      : pick("QRQuick AI Standby", "QRQuick AI Siaga")}
                             </span>
-                            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-subtle)] px-2.5 py-1 font-mono text-xs text-[var(--ink-secondary)]">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--brand-tint)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
                                 <Lock className="h-3 w-3" aria-hidden="true" />
-                                {pick("Zero BYOK · Server-Managed Key", "Tanpa BYOK · Kunci Aman di Server")}
+                                {pick("Member Session · Server-Isolated", "Sesi Akun · Terisolasi di Server")}
                             </span>
+                            {typeof remainingToday === "number" ? (
+                                <span className="inline-flex rounded-md bg-[var(--bg-subtle)] px-2.5 py-1 font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
+                                    {pick(`${remainingToday} left today`, `Sisa ${remainingToday} hari ini`)}
+                                </span>
+                            ) : null}
                         </div>
                         <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
                             {status.configured
                                 ? pick(
-                                      `Protected by per-IP rate limits (${status.limits.perMinute}/min, ${status.limits.perDay}/day), binary image checks, prompt-injection fencing, and draft-only suggestions (no automatic database writes).`,
-                                      `Dilindungi batas kecepatan per IP (${status.limits.perMinute}/menit, ${status.limits.perDay}/hari), validasi biner gambar, proteksi prompt-injection, dan mode draf saja tanpa mengubah database otomatis.`,
+                                      `Signed in as ${activeUser.email}. Protected by per-account limits (${status.limits.perMinute}/min, ${status.limits.perDay}/day), binary image verification, prompt-injection fencing, and draft-only suggestions.`,
+                                      `Masuk sebagai ${activeUser.email}. Dilindungi batas per akun (${status.limits.perMinute}/menit, ${status.limits.perDay}/hari), validasi biner gambar, proteksi prompt-injection, dan mode draf aman.`,
                                   )
                                 : pick(
-                                      "AI endpoints are hardened and ready. To activate live Gemini inference, add GEMINI_API_KEY in your Vercel Environment Variables (never exposed to browsers).",
-                                      "Endpoint AI sudah siap dan diamankan. Untuk mengaktifkan inferensi Gemini secara langsung, tambahkan GEMINI_API_KEY di Vercel Environment Variables (tidak pernah dibuka ke browser).",
+                                      "QRQuick AI is currently in standby mode while server inference credentials are being refreshed.",
+                                      "QRQuick AI sedang dalam mode siaga sementara kredensial inferensi server diperbarui.",
                                   )}
                         </p>
                     </div>
@@ -351,7 +509,7 @@ export default function AiStudioWorkspace() {
             {/* Mode Tabs (WAI-ARIA Roving Tabindex) */}
             <div
                 role="tablist"
-                aria-label={pick("Gemini AI Studio tools", "Alat Gemini AI Studio")}
+                aria-label={pick("QRQuick AI Studio tools", "Alat QRQuick AI Studio")}
                 className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5"
             >
                 {tabs.map((tab, index) => {
@@ -390,9 +548,17 @@ export default function AiStudioWorkspace() {
             {error ? (
                 <div
                     role="alert"
-                    className="rounded-xl border border-[var(--status-danger)] bg-[var(--status-danger-bg)] px-4 py-3 text-sm font-medium text-[var(--status-danger)]"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-danger)] bg-[var(--status-danger-bg)] px-4 py-3 text-sm font-medium text-[var(--status-danger)]"
                 >
-                    {error}
+                    <span>{error}</span>
+                    {needsRelogin ? (
+                        <Link
+                            href="/login?next=/ai"
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--brand-solid)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)]"
+                        >
+                            {pick("Sign In", "Masuk")}
+                        </Link>
+                    ) : null}
                 </div>
             ) : null}
 
@@ -413,8 +579,8 @@ export default function AiStudioWorkspace() {
                         </h2>
                         <p className="text-sm text-[var(--ink-secondary)]">
                             {pick(
-                                "Upload a photo of a business card, WiFi router sticker, or event flyer. Gemini Vision reads the fields so you can launch QR Studio in one click.",
-                                "Unggah foto kartu nama, stiker WiFi router, atau poster acara. Gemini Vision mengekstrak datanya agar siap dibuka di QR Studio dalam satu klik.",
+                                "Upload a photo of a business card, WiFi router sticker, or event flyer. QRQuick AI Vision reads the fields so you can launch QR Studio in one click.",
+                                "Unggah foto kartu nama, stiker WiFi router, atau poster acara. QRQuick AI Vision mengekstrak datanya agar siap dibuka di QR Studio dalam satu klik.",
                             )}
                         </p>
 
@@ -466,7 +632,9 @@ export default function AiStudioWorkspace() {
                             ) : (
                                 <Sparkles className="h-4 w-4" aria-hidden="true" />
                             )}
-                            {isLoading ? pick("Analyzing photo...", "Menganalisis foto...") : pick("Extract with Gemini Vision", "Ekstrak dengan Gemini Vision")}
+                            {isLoading
+                                ? pick("Analyzing with QRQuick AI...", "Menganalisis dengan QRQuick AI...")
+                                : pick("Extract with QRQuick AI Vision", "Ekstrak dengan QRQuick AI Vision")}
                         </button>
                     </form>
 
@@ -531,8 +699,8 @@ export default function AiStudioWorkspace() {
                         </h2>
                         <p className="text-sm text-[var(--ink-secondary)]">
                             {pick(
-                                "Describe your brand and Gemini recommends a print-safe QR color palette (contrast checked >= 4.5:1), module shape, and scan CTA captions.",
-                                "Deskripsikan brand Anda dan Gemini menyusun palet warna QR siap cetak (kontras diverifikasi >= 4.5:1), bentuk modul, serta teks CTA pindai.",
+                                "Describe your brand and QRQuick AI recommends a print-safe QR color palette (contrast checked >= 4.5:1), module shape, and scan CTA captions.",
+                                "Deskripsikan brand Anda dan QRQuick AI menyusun palet warna QR siap cetak (kontras diverifikasi >= 4.5:1), bentuk modul, serta teks CTA pindai.",
                             )}
                         </p>
 
@@ -592,7 +760,9 @@ export default function AiStudioWorkspace() {
                             ) : (
                                 <Sparkles className="h-4 w-4" aria-hidden="true" />
                             )}
-                            {isLoading ? pick("Designing palette...", "Menyusun palet...") : pick("Generate Brand QR Style", "Buat Gaya QR Brand")}
+                            {isLoading
+                                ? pick("Designing with QRQuick AI...", "Menyusun palet dengan QRQuick AI...")
+                                : pick("Generate Brand QR Style", "Buat Gaya QR Brand")}
                         </button>
                     </form>
 
@@ -694,8 +864,8 @@ export default function AiStudioWorkspace() {
                         </h2>
                         <p className="text-sm text-[var(--ink-secondary)]">
                             {pick(
-                                "Draft clean aliases, UTM tags, and print CTAs across channels. Drafts are never saved to the database until you explicitly confirm each link.",
-                                "Susun alias rapi, parameter UTM, dan teks CTA lintas kanal. Draf tidak pernah ditulis ke database sebelum Anda konfirmasi secara manual.",
+                                "Draft clean aliases, UTM tags, and print CTAs across channels with QRQuick AI. Drafts are never saved to the database until you explicitly confirm each link.",
+                                "Susun alias rapi, parameter UTM, dan teks CTA lintas kanal bersama QRQuick AI. Draf tidak pernah ditulis ke database sebelum Anda konfirmasi secara manual.",
                             )}
                         </p>
 
@@ -742,7 +912,9 @@ export default function AiStudioWorkspace() {
                             ) : (
                                 <Sparkles className="h-4 w-4" aria-hidden="true" />
                             )}
-                            {isLoading ? pick("Drafting campaign...", "Menyusun draf kampanye...") : pick("Draft Campaign Links", "Susun Draf Link Kampanye")}
+                            {isLoading
+                                ? pick("Drafting with QRQuick AI...", "Menyusun draf dengan QRQuick AI...")
+                                : pick("Draft Campaign Links", "Susun Draf Link Kampanye")}
                         </button>
                     </form>
 

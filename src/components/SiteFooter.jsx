@@ -23,8 +23,8 @@ export default function SiteFooter() {
                         </Link>
                         <p className="max-w-xs text-sm leading-relaxed text-[var(--ink-secondary)]">
                             {pick(
-                                "Print-ready QR code studio, smart link shortener, and AI campaign tools built with transparent permanence.",
-                                "Studio QR Code siap cetak, pemendek link cerdas, dan alat kampanye AI dengan prinsip transparan tanpa jebakan.",
+                                "Print-ready QR code studio, smart link shortener, and QRQuick AI tools built with Optical Print Proof permanence.",
+                                "Studio QR Code siap cetak, pemendek link cerdas, dan QRQuick AI dengan prinsip Optical Print Proof tanpa jebakan.",
                             )}
                         </p>
                         <div className="flex items-center gap-2 pt-1">
@@ -95,7 +95,7 @@ export default function SiteFooter() {
 
                 <div className="mt-10 flex flex-col gap-2 border-t border-[var(--border-hairline)] pt-6 text-xs text-[var(--ink-secondary)] sm:flex-row sm:items-center sm:justify-between">
                     <p suppressHydrationWarning>© {year} QRQuick. {t.footer.trademark}</p>
-                    <p className="font-mono">Optical Print Proof · EN / ID</p>
+                    <p className="font-mono">QRQuick Optical Print Proof · EN / ID</p>
                 </div>
             </div>
         </footer>

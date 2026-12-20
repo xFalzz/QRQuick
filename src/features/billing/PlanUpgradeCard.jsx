@@ -55,7 +55,7 @@ export default function PlanUpgradeCard({
                 pick("2048px PNG, Vector SVG, A6 Standee PDF & A4 Sticker Sheet", "PNG 2048px, Vektor SVG, Standee PDF A6 & Stiker A4"),
                 pick("Bulk CSV-to-ZIP (up to 100 static codes) & QRIS CRC-16 Standee", "Bulk CSV-to-ZIP (hingga 100 kode) & Standee QRIS CRC-16"),
                 pick("14-day analytics graph, CSV export & camera scanner", "Grafik analitik 14 hari, ekspor CSV & pemindai kamera"),
-                pick("Fair-use Gemini AI Studio (per-IP rate-limited tier)", "Gemini AI Studio (kuota wajar gratis per koneksi)"),
+                pick("QRQuick AI Studio for signed-in accounts (40 free requests/day)", "QRQuick AI Studio untuk akun terdaftar (40 permintaan gratis/hari)"),
             ],
         },
         {
@@ -71,7 +71,7 @@ export default function PlanUpgradeCard({
                 pick("365-day scan history retention & scheduled CSV email reports", "Retensi analitik 365 hari & laporan CSV terjadwal"),
                 pick("Dynamic Bulk CSV (batch tracked short links + analytics)", "Bulk CSV Dinamis (batch short link terlacak + analitik)"),
                 pick("Webhook notifications on scan events & link expiry", "Notifikasi webhook saat scan atau link kedaluwarsa"),
-                pick("Higher daily Gemini AI Studio quotas for creators & cafes", "Kuota harian Gemini AI Studio jauh lebih tinggi"),
+                pick("Higher daily QRQuick AI Studio quotas for creators & cafes", "Kuota harian QRQuick AI Studio jauh lebih tinggi"),
             ],
         },
         {

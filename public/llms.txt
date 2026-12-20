@@ -1,22 +1,30 @@
-# QRQuick — Print-Ready QR Code Studio & Smart Link Platform
+# QRQuick — Optical Print Proof QR Studio, Smart Short Links & QRQuick AI
 
-> QRQuick (https://qrquicks.vercel.app) is a free, ad-free web platform for creating permanent static QR codes, trackable dynamic short links, bulk QR batches, verified QRIS cashier standees, and AI-assisted campaigns.
+> QRQuick (https://qrquicks.vercel.app) is a free, ad-free bilingual (English / Indonesian) web platform for generating permanent static QR codes, trackable dynamic short links, bulk CSV-to-ZIP QR packs, EMVCo CRC-16 verified QRIS cashier standees, and account-protected QRQuick AI campaigns.
+
+For complete factual specifications, security architecture, and API examples, see: https://qrquicks.vercel.app/llms-full.txt
 
 ## Core Web Pages
-- `/`: Official homepage with quick URL shortener and platform overview
-- `/studio`: Full print-ready QR Code Studio (14 types, custom logo, CTA frames, 512-2048px PNG/WEBP, vector SVG, Print PDF standee & A4 sticker sheet, live jsQR scannability check)
-- `/shorten`: Smart URL Shortener (custom alias, UTM builder, expiration date, click caps, password protection, iOS/Android smart device routing)
-- `/track`: Link analytics inspector, QR image upload decoder, live camera scanner, and dynamic link editor
-- `/bulk`: Bulk CSV-to-ZIP QR generator (up to 100 items per batch)
-- `/qris`: EMVCo CRC-16 verified QRIS print-card standee beautifier (preserves merchant payment payload byte-for-byte)
-- `/ai`: Gemini AI Studio (Photo-to-QR extraction, Brand-DNA WCAG auto-styler, AI campaign UTM planner)
-- `/tools/wifi-qr`, `/tools/whatsapp-qr`, `/tools/vcard-qr`, `/tools/url-shortener`, `/tools/event-qr`: Dedicated intent landing pages
-- `/developers`: REST API v1 documentation and AI Agent / MCP integration blueprint
-- `/pricing`, `/use-cases`, `/about`, `/security`, `/privacy`, `/terms`, `/report`: Business, legal, and trust pages
+- [Home](https://qrquicks.vercel.app/): Official homepage, instant URL shortener, and platform comparison table
+- [QR Code Studio](https://qrquicks.vercel.app/studio): Print-ready QR generator for 14 payload types (URL, WiFi, WhatsApp, vCard, Email, Phone, SMS, Maps, Event, PDF, Drive, Apps, Image, Text) with live WCAG contrast and jsQR scannability verification, custom logos, CTA frames, 512-2048px PNG/WEBP, vector SVG, A6 Standee PDF, and A4 12-up Sticker Sheet PDF
+- [Smart URL Shortener](https://qrquicks.vercel.app/shorten): Custom aliases, UTM builder, expiration dates, atomic click limits, scrypt password gates, and automatic iOS/Android OS routing
+- [Track & Live Scanner](https://qrquicks.vercel.app/track): 14-day scan analytics, device/browser/country breakdowns, CSV export, browser camera and image QR decoder, and full dynamic link management
+- [Bulk CSV-to-ZIP](https://qrquicks.vercel.app/bulk): Generate up to 100 static PNG or vector SVG QR codes locally in the browser with RFC 4180 CSV parsing and manifest.csv
+- [QRIS Cashier Standee Maker](https://qrquicks.vercel.app/qris): EMVCo CRC-16/CCITT-FALSE checksum validation and mandatory byte-for-byte round-trip verification for Indonesian merchant QRIS standees (A6/A5 PDF and high-res PNG)
+- [QRQuick AI Studio](https://qrquicks.vercel.app/ai): Account-protected QRQuick AI tools (Photo-to-QR Vision extraction, WCAG-verified Brand-DNA Styler, and draft-only multi-channel UTM Campaign Planner)
+- [Dedicated Generators](https://qrquicks.vercel.app/tools/wifi-qr): Direct landing pages for [WiFi QR](https://qrquicks.vercel.app/tools/wifi-qr), [WhatsApp QR](https://qrquicks.vercel.app/tools/whatsapp-qr), [vCard QR](https://qrquicks.vercel.app/tools/vcard-qr), [URL Shortener](https://qrquicks.vercel.app/tools/url-shortener), and [Calendar Event QR](https://qrquicks.vercel.app/tools/event-qr)
+- [Developers & REST API](https://qrquicks.vercel.app/developers): Public REST JSON API v1 reference and live health probe
+- [Pricing & Waitlist](https://qrquicks.vercel.app/pricing): Free Forever active tier plus transparent status for upcoming Pro and Business tiers
+- [Use Cases](https://qrquicks.vercel.app/use-cases): Real-world workflows for cafes, events, marketing agencies, and UMKM merchants
+- [Security Architecture](https://qrquicks.vercel.app/security), [About](https://qrquicks.vercel.app/about), [Privacy Policy](https://qrquicks.vercel.app/privacy), [Terms](https://qrquicks.vercel.app/terms), [Report Abuse](https://qrquicks.vercel.app/report)
 
 ## Public REST Endpoints
-- `POST /api/links`: Create a validated dynamic short link (returns shortLink and one-time editToken)
-- `GET /api/links/{shortCode}`: Retrieve 30-day scan analytics and metadata for a specific short code
-- `PATCH /api/links/{shortCode}`: Update destination, device routes, active status, or expiry (requires `X-Edit-Token`)
-- `DELETE /api/links/{shortCode}`: Permanently delete a link (requires `X-Edit-Token`)
-- `GET /api/health`: Service and database health check
+- `POST /api/links`: Create a validated dynamic short link (supports customSlug, iosUrl, androidUrl, expiresAt, maxClicks, password)
+- `GET /api/links/{shortCode}`: Retrieve metadata and 30-day scan analytics (destination and detailed stats are redacted on protected links unless authenticated)
+- `PATCH /api/links/{shortCode}`: Update destination, routing, limits, active status, or password (requires owner session or `X-Edit-Token`)
+- `DELETE /api/links/{shortCode}`: Permanently delete a dynamic link and its scan events (requires owner session or `X-Edit-Token`)
+- `GET /api/health`: Live service, PostgreSQL, and QRQuick AI availability status
+
+## Contact & Source
+- Contact: qrquicks@gmail.com
+- Source Repository: https://github.com/xFalzz/QRQuick

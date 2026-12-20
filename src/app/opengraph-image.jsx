@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "QRQuick | Print-Ready QR Code Studio, Smart Link Shortener & AI Tools";
+export const alt = "QRQuick | Optical Print Proof QR Code Studio, Smart Short Links & QRQuick AI";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -63,7 +63,7 @@ export default function OpenGraphImage() {
                         Precision QR codes and smart links built to last.
                     </div>
                     <div style={{ fontSize: "28px", lineHeight: 1.4, color: "#52524C" }}>
-                        Print-ready 2048px PNG, SVG & PDF · Smart URL Shortener · Bulk CSV · QRIS CRC-16 · Gemini AI Studio
+                        Print-ready 2048px PNG, SVG & PDF · Smart URL Shortener · Bulk CSV · QRIS CRC-16 · QRQuick AI Studio
                     </div>
                 </div>
 

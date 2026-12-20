@@ -153,11 +153,11 @@ export default function HomeClient() {
         {
             href: "/ai",
             icon: Sparkles,
-            tag: pick("Gemini AI", "Gemini AI"),
-            title: pick("AI Studio", "AI Studio"),
+            tag: pick("QRQuick AI · Account", "QRQuick AI · Akun"),
+            title: pick("QRQuick AI Studio", "QRQuick AI Studio"),
             desc: pick(
-                "Extract vCard, WiFi, or Event details from photos, generate print-safe Brand-DNA palettes, and draft multi-channel UTM campaigns.",
-                "Ekstrak vCard, WiFi, atau jadwal acara dari foto, buat palet warna Brand-DNA aman cetak, dan susun draf kampanye UTM multi-kanal.",
+                "Sign in to extract vCard, WiFi, or Event details from photos, generate print-safe Brand-DNA palettes, and draft multi-channel UTM campaigns.",
+                "Masuk akun untuk mengekstrak vCard, WiFi, atau jadwal acara dari foto, membuat palet Brand-DNA aman cetak, dan menyusun kampanye UTM multi-kanal.",
             ),
         },
     ];
@@ -233,7 +233,7 @@ export default function HomeClient() {
                                     {pick("API & AI Agent Ready", "Siap API & AI Agent")}
                                 </dt>
                                 <dd className="mt-0.5 text-[var(--ink-secondary)]">
-                                    {pick("REST API v1, /llms.txt & Gemini Studio.", "REST API v1, /llms.txt & Gemini Studio.")}
+                                    {pick("REST API v1, /llms.txt & QRQuick AI.", "REST API v1, /llms.txt & QRQuick AI.")}
                                 </dd>
                             </div>
                         </dl>
@@ -442,6 +442,87 @@ export default function HomeClient() {
 
             {/* Static vs Dynamic Transparency */}
             <HowItWorks />
+
+            {/* GEO-Friendly Authoritative Summary & Specification Comparison */}
+            <section className="mx-auto mt-20 max-w-6xl px-4 sm:px-6" aria-labelledby="what-is-qrquick">
+                <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-8">
+                    <div className="max-w-3xl">
+                        <span className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
+                            {pick("Platform Specification", "Spesifikasi Platform")}
+                        </span>
+                        <h2
+                            id="what-is-qrquick"
+                            className="mt-2 font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl"
+                        >
+                            {pick("What is QRQuick?", "Apa itu QRQuick?")}
+                        </h2>
+                        <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-base">
+                            {pick(
+                                "QRQuick is an ad-free, print-first QR code studio and smart URL shortener built around Optical Print Proof engineering. Unlike paywalled QR generators that hijack free prints behind expiring redirects, QRQuick generates 100% permanent offline static QR codes for 14 formats, offers opt-in dynamic short links with 14-day analytics and iOS/Android routing, verifies Indonesian QRIS standees with EMVCo CRC-16/CCITT-FALSE checksums, exports up to 100 bulk QR codes to ZIP locally, and provides account-protected QRQuick AI tools.",
+                                "QRQuick adalah studio QR code siap cetak dan pemendek URL cerdas bebas iklan yang dibangun dengan prinsip Optical Print Proof. Berbeda dari generator QR berbayar yang menonaktifkan cetakan gratis lewat redirect sementara, QRQuick menghasilkan QR statis offline permanen untuk 14 format, menyediakan short link dinamis opsional dengan analitik 14 hari dan routing iOS/Android, memverifikasi standee QRIS Indonesia dengan checksum EMVCo CRC-16/CCITT-FALSE, mengekspor hingga 100 QR massal ke ZIP secara lokal, dan menghadirkan QRQuick AI khusus akun terdaftar.",
+                            )}
+                        </p>
+                    </div>
+
+                    <div className="mt-6 overflow-x-auto rounded-xl border border-[var(--border-hairline)]">
+                        <table className="w-full min-w-[540px] text-left text-xs sm:text-sm">
+                            <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]">
+                                <tr>
+                                    <th className="px-4 py-3 font-semibold">{pick("Capability", "Kemampuan")}</th>
+                                    <th className="px-4 py-3 font-semibold text-[var(--brand-accent)]">QRQuick</th>
+                                    <th className="px-4 py-3 font-semibold">{pick("Typical Freemium QR Sites", "Situs QR Freemium Umum")}</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[var(--border-hairline)] text-[var(--ink-secondary)]">
+                                <tr>
+                                    <td className="px-4 py-3 font-medium text-[var(--ink-primary)]">
+                                        {pick("Static QR permanence", "Keabadian QR Statis")}
+                                    </td>
+                                    <td className="px-4 py-3 font-medium text-[var(--status-good)]">
+                                        {pick("100% direct offline payload, never expires", "100% payload offline langsung, tidak pernah kedaluwarsa")}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        {pick("Often wrapped in trial redirects that break after 14 days", "Sering dibungkus redirect uji coba yang mati setelah 14 hari")}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td className="px-4 py-3 font-medium text-[var(--ink-primary)]">
+                                        {pick("Print-ready exports", "Ekspor siap cetak")}
+                                    </td>
+                                    <td className="px-4 py-3 font-medium text-[var(--status-good)]">
+                                        {pick("2048px PNG, vector SVG, WEBP, A6 Standee PDF, A4 12-up sheet", "PNG 2048px, SVG vektor, WEBP, PDF Standee A6, Stiker A4")}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        {pick("Vector SVG and print PDF locked behind monthly paywalls", "SVG vektor dan PDF cetak dikunci di balik langganan bulanan")}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td className="px-4 py-3 font-medium text-[var(--ink-primary)]">
+                                        {pick("QRIS payment safety", "Keamanan pembayaran QRIS")}
+                                    </td>
+                                    <td className="px-4 py-3 font-medium text-[var(--status-good)]">
+                                        {pick("Client-side EMVCo CRC-16 + byte-for-byte round-trip lock", "EMVCo CRC-16 lokal + kunci verifikasi round-trip byte-per-byte")}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        {pick("Not supported or modifies payment QR without verification", "Tidak didukung atau berisiko merusak string QRIS")}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td className="px-4 py-3 font-medium text-[var(--ink-primary)]">
+                                        {pick("AI design & extraction", "AI desain & ekstraksi")}
+                                    </td>
+                                    <td className="px-4 py-3 font-medium text-[var(--status-good)]">
+                                        {pick("QRQuick AI (Photo-to-QR, Brand-DNA, UTM) free for signed-in accounts", "QRQuick AI (Foto ke QR, Brand-DNA, UTM) gratis untuk akun terdaftar")}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        {pick("No optical contrast guarantee or requires paid add-on", "Tanpa jaminan kontras optik atau mewajibkan biaya tambahan")}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
 
             {/* Developers & Trust Strip */}
             <section className="mx-auto mt-20 max-w-6xl px-4 sm:px-6">

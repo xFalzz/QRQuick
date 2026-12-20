@@ -1,0 +1,69 @@
+# QRQuick — Complete Platform Specification (llms-full.txt)
+
+Canonical URL: https://qrquicks.vercel.app/
+Languages: English (en), Indonesian (id)
+Contact: qrquicks@gmail.com
+Repository: https://github.com/xFalzz/QRQuick
+Last Updated: 2026-12-20
+
+## 1. What is QRQuick?
+QRQuick is a free, ad-free web platform for print-ready QR code creation, smart dynamic URL shortening, bulk QR production, Indonesian QRIS standee verification, and account-protected QRQuick AI workflows. QRQuick is engineered around the "Optical Print Proof" philosophy: every static QR code encodes data directly offline with zero expiring redirects, while visual contrast (WCAG >= 4.5:1) and live camera decodability (via jsQR) are checked before export.
+
+## 2. Core Product Modules
+
+### 2.1 QR Code Studio (`/studio`)
+- **14 Supported QR Payload Types:** URL (with UTM builder), Plain Text, WiFi (WPA/WEP/Open + hidden SSID), WhatsApp (`wa.me` with prefilled message), Digital Business Card (vCard 3.0), Email (`mailto:`), Phone (`tel:`), SMS, Google Maps coordinates/place, Calendar Event (iCalendar VEVENT), PDF, Google Drive, App Store/Play Store, and Image links.
+- **Static vs Dynamic Transparency:** Static QR codes run 100% locally in the browser and never expire. Dynamic short-link QR codes are strictly opt-in, editable post-print, and tracked in PostgreSQL.
+- **Optical Print Proof Export Formats:** 512px / 1024px / 2048px PNG, WEBP, scalable vector SVG, A6 Counter Standee PDF (105 x 148 mm), and A4 12-up Sticker Sheet PDF.
+- **Safety Guardrails:** Real-time contrast ratio check, inverted-color warning, high-density warning, custom logo rasterization to safe 256x256 PNG (blocking raw SVG XSS), and automated jsQR round-trip scan verification.
+
+### 2.2 Smart URL Shortener (`/shorten`)
+- Custom alias validation (blocks reserved routes and malformed characters).
+- Integrated UTM parameter builder (`utm_source`, `utm_medium`, `utm_campaign`).
+- Smart Controls: optional link password gate (scrypt salted hash), atomic click cap (`maxClicks` enforced via PostgreSQL conditional `updateMany`), scheduled expiration timestamp, and OS-aware routing (`iosUrl` for iOS, `androidUrl` for Android).
+- Automatic companion QR code in 1024px PNG and vector SVG.
+
+### 2.3 Track, Analytics & Live Scanner (`/track`)
+- 14-day daily UTC scan bar graph, 30-day total and unique visitor counts, and top device/browser/country breakdowns.
+- Formula-injection-safe CSV export.
+- Private client-side QR image upload decoder and live browser camera scanner.
+- Full dynamic link management (destination URL, label, iOS/Android overrides, max clicks, expiration date, set/remove password, pause/resume, permanent delete) via owner account session or creator `X-Edit-Token`.
+
+### 2.4 Bulk CSV-to-ZIP Generator (`/bulk`)
+- Processes up to 100 static QR codes per ZIP completely inside the browser.
+- RFC 4180 CSV parser (handles quoted fields containing commas, UTF-8 BOM, header detection, and filename deduplication).
+- Exports PNG or SVG files along with a formula-safe `manifest.csv`.
+
+### 2.5 QRIS Cashier Standee Maker (`/qris`)
+- Built for Indonesian merchants using official EMVCo QRIS codes.
+- Decodes uploaded QRIS images 100% locally in the browser (never transmitted to servers).
+- Validates TLV structure (rejecting duplicate tags), verifies EMVCo CRC-16/CCITT-FALSE checksums, re-encodes the exact raw payload byte-for-byte, and blocks A6/A5 PDF and 1400x1920 PNG export until a round-trip jsQR scan confirms 100% string equality.
+
+### 2.6 QRQuick AI Studio (`/ai`)
+- **Access Requirement:** Requires a free signed-in QRQuick account (HTTP 401 enforced server-side on all AI execution endpoints).
+- **Zero BYOK:** Runs exclusively on QRQuick's isolated server pipeline with zero API keys exposed to browsers.
+- **Included Capabilities:**
+  1. **QRQuick AI Vision (Photo-to-QR):** Extracts structured vCard, WiFi, or Event fields from photos with one-click handoff to QR Studio.
+  2. **QRQuick AI Brand-DNA Styler:** Recommends high-contrast print-safe QR color palettes (server-enforced >= 4.5:1 contrast), module shapes, and CTA captions.
+  3. **QRQuick AI Campaign & UTM Planner:** Drafts multi-channel aliases, UTM tags, and scan CTAs in draft-only mode (never mutates database automatically).
+- **Quotas & Protections:** 8 requests/minute and 40 requests/day per signed-in account, binary image magic-byte checks, prompt-injection delimiter fencing, Zod output validation, and zero conversation storage (`store: false`).
+
+## 3. Accounts, Cloud Dashboard & Pricing (`/dashboard`, `/pricing`)
+- **Authentication:** Email/password accounts powered by Better Auth with HTTP-only cookies stored in Prisma Postgres.
+- **Cloud Sync:** Dynamic QR codes and short links created while signed in sync automatically across devices; guest links created in the same browser can be claimed into an account via verified `editToken` proof.
+- **Pricing Transparency:**
+  - **Free Forever ($0 / Rp0):** Active today for all live tools, cloud dashboard sync, and QRQuick AI (40 requests/day).
+  - **Pro (Est. $9/mo / Rp99.000) & Business (Est. $29/mo / Rp299.000):** Online payment checkout is not yet available; users can register for early-access launch notifications via the PostgreSQL-backed waitlist with zero charge.
+
+## 4. Security & Privacy Architecture (`/security`, `/privacy`)
+- Strict SSRF/XSS/open-redirect defenses blocking private IPv4/IPv6, CGNAT, loopback, metadata IPs, credentials in URLs, and self-redirect loops.
+- Password-protected, paused, expired, or maxed links redact destinations (`longLink: null`, `destinationRedacted: true`) from unauthenticated API queries.
+- Password-gate unlock uses CSP-safe `200 OK` HTML handoff (`form-action 'self'`, `Referrer-Policy: same-origin` on form, `no-referrer` on handoff) and per-IP brute-force rate limiting.
+- Privacy-preserving analytics hash visitor fingerprints with a daily rotating server salt and store zero raw IP addresses; aligned with GDPR and Indonesia UU PDP No. 27/2022.
+
+## 5. REST API v1 Reference (`/developers`)
+- `POST /api/links` (`application/json`, 25 req/min): Create dynamic short link.
+- `GET /api/links/{shortCode}` (60 req/min): Query metadata and 30-day analytics.
+- `PATCH /api/links/{shortCode}` (`application/json`, 30 req/min): Update link settings (requires owner session or `X-Edit-Token`).
+- `DELETE /api/links/{shortCode}` (30 req/min): Delete link and scan records (requires owner session or `X-Edit-Token`).
+- `GET /api/health`: Check database connectivity and QRQuick AI availability.

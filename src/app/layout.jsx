@@ -4,6 +4,7 @@ import { LanguageProvider } from "@/components/LanguageProvider";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import SkipLink from "@/components/SkipLink";
+import { SITE_NAME } from "@/lib/seo";
 import { getCanonicalBaseUrl } from "@/lib/url-validation";
 import "./globals.css";
 
@@ -32,16 +33,19 @@ const baseUrl = getCanonicalBaseUrl();
 
 export const metadata = {
     metadataBase: new URL(baseUrl),
+    applicationName: SITE_NAME,
     alternates: {
         canonical: "/",
     },
     title: {
-        default: "QRQuick | Print-Ready QR Code Studio, Smart Short Links & AI Tools",
+        default: "QRQuick | Print-Ready QR Code Studio, Smart Short Links & QRQuick AI",
         template: "%s | QRQuick",
     },
     description:
-        "Create permanent static QR codes, shorten and route dynamic links with real-time scan analytics, export print-ready standee PDFs, verify QRIS codes, and speed up campaigns with Gemini AI.",
+        "Create permanent static QR codes, shorten and route dynamic links with real-time scan analytics, export print-ready standee PDFs, verify QRIS codes with CRC-16, and speed up campaigns with QRQuick AI.",
     keywords: [
+        "QRQuick",
+        "QRQuick AI",
         "QR Code Generator",
         "Free QR Code Studio",
         "Dynamic QR Code",
@@ -49,12 +53,16 @@ export const metadata = {
         "QR Click Tracking",
         "Bulk QR Code Generator",
         "QRIS Standee Maker",
+        "Pembuat QRIS Standee",
         "WiFi QR Code",
         "WhatsApp QR Code",
         "vCard QR Code",
+        "Print Ready QR PDF",
     ],
-    authors: [{ name: "QRQuick" }],
-    manifest: "/favicon/site.webmanifest",
+    authors: [{ name: SITE_NAME, url: baseUrl }],
+    creator: SITE_NAME,
+    publisher: SITE_NAME,
+    category: "technology",
     icons: {
         icon: [
             { url: "/favicon/favicon-32x32.png", sizes: "32x32", type: "image/png" },
@@ -63,23 +71,40 @@ export const metadata = {
         apple: [{ url: "/favicon/apple-touch-icon.png", sizes: "180x180" }],
     },
     openGraph: {
-        title: "QRQuick | Print-Ready QR Code Studio & Smart Short Links",
+        title: "QRQuick | Print-Ready QR Code Studio, Smart Short Links & QRQuick AI",
         description:
-            "Generate permanent static QR codes, trackable dynamic short links, bulk CSV packs, verified QRIS standees, and AI-assisted campaigns.",
+            "Generate permanent static QR codes, trackable dynamic short links, bulk CSV packs, CRC-16 verified QRIS standees, and QRQuick AI campaigns.",
         url: baseUrl,
-        siteName: "QRQuick",
+        siteName: SITE_NAME,
         locale: "en_US",
+        alternateLocale: ["id_ID"],
         type: "website",
+        images: [
+            {
+                url: "/opengraph-image",
+                width: 1200,
+                height: 630,
+                alt: "QRQuick | Optical Print Proof QR Code Studio, Smart Short Links & QRQuick AI",
+            },
+        ],
     },
     twitter: {
         card: "summary_large_image",
-        title: "QRQuick | Print-Ready QR Code Studio & Smart Short Links",
+        title: "QRQuick | Print-Ready QR Code Studio, Smart Short Links & QRQuick AI",
         description:
-            "Create, customize, verify scannability, shorten links, and export high-resolution PNG, SVG, WEBP, and print PDFs for free.",
+            "Create, customize, verify scannability, shorten links, and export high-resolution PNG, SVG, WEBP, and print PDFs for free with QRQuick.",
+        images: ["/opengraph-image"],
     },
     robots: {
         index: true,
         follow: true,
+        googleBot: {
+            index: true,
+            follow: true,
+            "max-image-preview": "large",
+            "max-snippet": -1,
+            "max-video-preview": -1,
+        },
     },
 };
 
@@ -94,6 +119,9 @@ export default function RootLayout({ children }) {
         >
             <head>
                 <meta name="color-scheme" content="light dark" suppressHydrationWarning />
+                <meta name="theme-color" content="#1D4ED8" />
+                <link rel="alternate" type="text/plain" title="QRQuick LLMs Summary" href="/llms.txt" />
+                <link rel="alternate" type="text/plain" title="QRQuick LLMs Full Spec" href="/llms-full.txt" />
                 <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
                 <JsonLd />
             </head>

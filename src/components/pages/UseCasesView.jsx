@@ -38,11 +38,11 @@ export default function UseCasesView() {
             icon: Megaphone,
             title: pick("Marketing Agencies & Growth Teams", "Agensi Pemasaran & Tim Growth"),
             desc: pick(
-                "Draft multi-channel UTM campaigns with Gemini AI, route mobile traffic automatically to the Apple App Store or Google Play, and export 14-day scan CSV reports for client decks.",
-                "Susun kampanye UTM lintas kanal dengan Gemini AI, arahkan trafik ponsel otomatis ke App Store atau Google Play, dan ekspor laporan CSV 14 hari untuk presentasi klien.",
+                "Draft multi-channel UTM campaigns with QRQuick AI, route mobile traffic automatically to the Apple App Store or Google Play, and export 14-day scan CSV reports for client decks.",
+                "Susun kampanye UTM lintas kanal dengan QRQuick AI, arahkan trafik ponsel otomatis ke App Store atau Google Play, dan ekspor laporan CSV 14 hari untuk presentasi klien.",
             ),
             links: [
-                { href: "/ai", label: pick("AI Campaign Planner", "Perencana Kampanye AI") },
+                { href: "/ai", label: pick("QRQuick AI Planner", "Perencana QRQuick AI") },
                 { href: "/shorten", label: pick("OS Smart Routing", "Routing Pintar OS") },
                 { href: "/track", label: pick("CSV Analytics", "Analitik CSV") },
             ],

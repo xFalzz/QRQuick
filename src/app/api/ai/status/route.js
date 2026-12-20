@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import { DEFAULT_TEXT_MODEL, DEFAULT_VISION_MODEL, isGeminiConfigured } from "@/lib/gemini";
+import { getServerSession } from "@/lib/auth";
+import { isGeminiConfigured } from "@/lib/gemini";
 
-export async function GET() {
+export async function GET(request) {
+    const session = await getServerSession(request.headers);
     return NextResponse.json(
         {
             configured: isGeminiConfigured(),
-            models: {
-                text: DEFAULT_TEXT_MODEL,
-                vision: DEFAULT_VISION_MODEL,
-            },
+            authenticated: Boolean(session?.user?.id),
+            engine: "QRQuick AI",
             limits: {
                 perMinute: 8,
                 perDay: 40,
@@ -17,7 +17,7 @@ export async function GET() {
         {
             status: 200,
             headers: {
-                "Cache-Control": "no-store",
+                "Cache-Control": "private, no-store",
             },
         },
     );

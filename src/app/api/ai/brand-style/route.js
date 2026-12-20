@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getServerSession } from "@/lib/auth";
 import {
     DEFAULT_TEXT_MODEL,
     enforceAiQuota,
@@ -9,6 +10,8 @@ import {
 } from "@/lib/gemini";
 import { getContrastRatio, getRelativeLuminance, isValidHexColor } from "@/lib/qr-scannability";
 import { isJsonContentType } from "@/lib/security";
+
+export const maxDuration = 60;
 
 const brandStyleRequestSchema = z.object({
     brandName: z.string().trim().min(1, "Brand name is required").max(80),
@@ -36,12 +39,22 @@ export async function POST(request) {
         );
     }
 
+    const session = await getServerSession(request.headers);
+    if (!session?.user?.id) {
+        return NextResponse.json(
+            {
+                code: "AUTH_REQUIRED",
+                message: "Sign in to a free QRQuick account to use QRQuick AI Brand-DNA.",
+            },
+            { status: 401, headers: { "Cache-Control": "no-store" } },
+        );
+    }
+
     if (!isGeminiConfigured()) {
         return NextResponse.json(
             {
                 code: "AI_NOT_CONFIGURED",
-                message:
-                    "Gemini AI is not yet enabled on this server. Add GEMINI_API_KEY in server environment settings to unlock Brand-DNA styling.",
+                message: "QRQuick AI is currently in standby on this server. Please check back shortly.",
             },
             { status: 503 },
         );
@@ -62,7 +75,7 @@ export async function POST(request) {
         );
     }
 
-    const quota = enforceAiQuota(request.headers);
+    const quota = enforceAiQuota(request.headers, session.user.id);
     if (!quota.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: quota.message },
@@ -139,11 +152,11 @@ Rules:
             { status: 200, headers: { "Cache-Control": "no-store" } },
         );
     } catch (error) {
-        console.error("Gemini brand-style error:", error);
+        console.error("QRQuick AI brand-style error:", error);
         return NextResponse.json(
             {
                 code: "AI_EXECUTION_FAILED",
-                message: "Unable to generate a brand style right now. Please try again in a moment.",
+                message: "QRQuick AI could not generate a brand style right now. Please try again in a moment.",
             },
             { status: 502 },
         );

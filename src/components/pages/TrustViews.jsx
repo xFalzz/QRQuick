@@ -87,10 +87,10 @@ export function SecurityView() {
         },
         {
             icon: EyeOff,
-            title: pick("Server-Isolated Gemini AI Guardrails", "Pengamanan Gemini AI Terisolasi di Server"),
+            title: pick("Server-Isolated QRQuick AI Guardrails", "Pengamanan QRQuick AI Terisolasi di Server"),
             desc: pick(
-                "AI features run exclusively on the server using a protected GEMINI_API_KEY (zero browser exposure, zero BYOK risk). Requests are constrained by burst and daily quotas, binary image magic-byte checks, prompt-injection fencing, Zod output validation, server-side contrast enforcement, and draft-only suggestions.",
-                "Fitur AI berjalan eksklusif di server menggunakan GEMINI_API_KEY terproteksi (tanpa paparan browser dan tanpa risiko BYOK). Permintaan dijaga oleh kuota per menit/harian, validasi magic-byte gambar, isolasi prompt-injection, validasi Zod, pemeriksaan kontras server, dan mode draf.",
+                "QRQuick AI requires an authenticated QRQuick account and runs exclusively on our server using protected server-managed credentials (zero browser exposure, zero BYOK risk). Requests are constrained by per-account burst and daily quotas, binary image magic-byte checks, prompt-injection fencing, Zod output validation, server-side contrast enforcement, and draft-only suggestions.",
+                "QRQuick AI mewajibkan akun QRQuick yang terautentikasi dan berjalan eksklusif di server menggunakan kredensial terkelola server (tanpa paparan browser dan tanpa risiko BYOK). Permintaan dijaga oleh kuota per menit/harian per akun, validasi magic-byte gambar, isolasi prompt-injection, validasi Zod, pemeriksaan kontras server, dan mode draf.",
             ),
         },
         {
@@ -171,11 +171,11 @@ export function PrivacyView() {
                     )}
                 </p>
             </Card>
-            <Card title={pick("3. AI Studio Data Handling", "3. Penanganan Data di AI Studio")}>
+            <Card title={pick("3. QRQuick AI Data Handling", "3. Penanganan Data di QRQuick AI")}>
                 <p>
                     {pick(
-                        "When you explicitly submit a photo or prompt in AI Studio, the input is sent securely over HTTPS to our server and processed via Google's Gemini API with conversation storage disabled (store: false). Avoid uploading sensitive identity documents or confidential credentials.",
-                        "Saat Anda secara sadar mengirim foto atau teks di AI Studio, masukan dikirim terenkripsi melalui HTTPS ke server kami dan diproses melalui Google Gemini API dengan penyimpanan percakapan dinonaktifkan (store: false). Hindari mengunggah dokumen identitas sensitif atau kredensial rahasia.",
+                        "When you sign in and explicitly submit a photo or prompt in QRQuick AI Studio, the input is sent securely over HTTPS to our server and processed on our isolated inference pipeline with conversation storage disabled (store: false). Avoid uploading sensitive identity documents or confidential credentials.",
+                        "Saat Anda masuk akun dan secara sadar mengirim foto atau teks di QRQuick AI Studio, masukan dikirim terenkripsi melalui HTTPS ke server kami dan diproses pada jalur inferensi terisolasi dengan penyimpanan percakapan dinonaktifkan (store: false). Hindari mengunggah dokumen identitas sensitif atau kredensial rahasia.",
                     )}
                 </p>
             </Card>

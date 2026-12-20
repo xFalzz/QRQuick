@@ -21,6 +21,7 @@ import {
     Search,
     ShieldCheck,
     Smartphone,
+    Sparkles,
     Trash2,
     User,
     X,
@@ -364,6 +365,13 @@ export default function DashboardClient({ initialUser }) {
                     >
                         <Link2 className="h-4 w-4" aria-hidden="true" />
                         {pick("Shorten Link", "Perpendek Link")}
+                    </Link>
+                    <Link
+                        href="/ai"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--brand-accent)] hover:bg-[var(--bg-subtle)]"
+                    >
+                        <Sparkles className="h-4 w-4" aria-hidden="true" />
+                        {pick("QRQuick AI", "QRQuick AI")}
                     </Link>
                 </div>
             </div>

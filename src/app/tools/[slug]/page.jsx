@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
+import PageSchema from "@/components/PageSchema";
 import { ToolLandingHeader, ToolTipsCard } from "@/components/ToolLandingClient";
 import QrWorkspace from "@/features/qr-studio/QrWorkspace";
 import ShortenerWorkspace from "@/features/url-shortener/ShortenerWorkspace";
+import { buildPageMetadata } from "@/lib/seo";
 import { TOOL_PAGES, TOOL_SLUGS } from "@/lib/tool-pages";
 
 export function generateStaticParams() {
@@ -12,11 +14,12 @@ export async function generateMetadata({ params }) {
     const { slug } = await params;
     const tool = TOOL_PAGES[slug];
     if (!tool) return {};
-    return {
+    return buildPageMetadata({
         title: tool.title,
         description: tool.description,
-        alternates: { canonical: `/tools/${tool.slug}` },
-    };
+        path: `/tools/${tool.slug}`,
+        keywords: [tool.heading, tool.headingId, tool.badge, "Free Permanent QR Code"],
+    });
 }
 
 export default async function ToolLandingPage({ params }) {
@@ -26,6 +29,15 @@ export default async function ToolLandingPage({ params }) {
 
     return (
         <div className="pb-14 pt-8">
+            <PageSchema
+                name={`QRQuick ${tool.heading}`}
+                description={tool.description}
+                path={`/tools/${tool.slug}`}
+                breadcrumbs={[
+                    { name: "QR Studio", path: "/studio" },
+                    { name: tool.heading, path: `/tools/${tool.slug}` },
+                ]}
+            />
             <ToolLandingHeader tool={tool} />
 
             {tool.kind === "shortener" ? (

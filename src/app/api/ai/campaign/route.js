@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getServerSession } from "@/lib/auth";
 import {
     DEFAULT_TEXT_MODEL,
     enforceAiQuota,
@@ -9,6 +10,8 @@ import {
 } from "@/lib/gemini";
 import { isJsonContentType } from "@/lib/security";
 import { validateCustomSlug, validateTargetUrl } from "@/lib/url-validation";
+
+export const maxDuration = 60;
 
 const campaignRequestSchema = z.object({
     baseUrl: z.string().trim().min(4, "Destination URL is required").max(1500),
@@ -53,12 +56,22 @@ export async function POST(request) {
         );
     }
 
+    const session = await getServerSession(request.headers);
+    if (!session?.user?.id) {
+        return NextResponse.json(
+            {
+                code: "AUTH_REQUIRED",
+                message: "Sign in to a free QRQuick account to use QRQuick AI Campaign Planner.",
+            },
+            { status: 401, headers: { "Cache-Control": "no-store" } },
+        );
+    }
+
     if (!isGeminiConfigured()) {
         return NextResponse.json(
             {
                 code: "AI_NOT_CONFIGURED",
-                message:
-                    "Gemini AI is not yet enabled on this server. Add GEMINI_API_KEY in server environment settings to unlock the Campaign Planner.",
+                message: "QRQuick AI is currently in standby on this server. Please check back shortly.",
             },
             { status: 503 },
         );
@@ -88,7 +101,7 @@ export async function POST(request) {
         return NextResponse.json({ code: "INVALID_URL", message: urlCheck.error }, { status: 422 });
     }
 
-    const quota = enforceAiQuota(request.headers);
+    const quota = enforceAiQuota(request.headers, session.user.id);
     if (!quota.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: quota.message },
@@ -159,11 +172,11 @@ Propose 3 to 5 distinct QR/short-link placements (e.g. table-tent, instagram-bio
             { status: 200, headers: { "Cache-Control": "no-store" } },
         );
     } catch (error) {
-        console.error("Gemini campaign planner error:", error);
+        console.error("QRQuick AI campaign planner error:", error);
         return NextResponse.json(
             {
                 code: "AI_EXECUTION_FAILED",
-                message: "Unable to draft the campaign right now. Please try again in a moment.",
+                message: "QRQuick AI could not draft the campaign right now. Please try again in a moment.",
             },
             { status: 502 },
         );

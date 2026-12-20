@@ -83,8 +83,8 @@ export default function DevelopersView() {
             path: "/api/health",
             limit: pick("Public", "Publik"),
             desc: pick(
-                "Check live database connectivity and server Gemini AI availability.",
-                "Memeriksa konektivitas database dan ketersediaan Gemini AI di server.",
+                "Check live database connectivity and server QRQuick AI availability.",
+                "Memeriksa konektivitas database dan ketersediaan QRQuick AI di server.",
             ),
         },
     ];

@@ -32,10 +32,10 @@ const FAQ_ITEMS = [
     },
     {
         id: "ai-security",
-        qEn: "How does QRQuick secure Gemini AI features?",
-        qId: "Bagaimana QRQuick mengamankan fitur Gemini AI?",
-        aEn: "All Gemini AI requests run strictly on our server using server-managed credentials (no browser API key exposure), protected by per-IP rate limits, daily quotas, binary image checks, prompt-injection fencing, and draft-only outputs that never mutate your database automatically.",
-        aId: "Seluruh permintaan Gemini AI berjalan ketat di server menggunakan kredensial sisi server (tanpa membocorkan kunci ke browser), dilindungi batas kecepatan per IP, kuota harian, verifikasi biner gambar, isolasi prompt-injection, dan mode draf yang tidak mengubah database otomatis.",
+        qEn: "How does QRQuick secure QRQuick AI Studio?",
+        qId: "Bagaimana QRQuick mengamankan QRQuick AI Studio?",
+        aEn: "QRQuick AI is exclusively available to signed-in QRQuick accounts and runs strictly on our server using protected server-side credentials (zero browser API key exposure). Every request is guarded by per-account rate limits (8/min, 40/day), binary image magic-byte checks, prompt-injection fencing, and draft-only outputs that never mutate your database automatically.",
+        aId: "QRQuick AI hanya tersedia bagi pengguna yang sudah masuk akun QRQuick dan berjalan ketat di server menggunakan kredensial terproteksi (tanpa membocorkan kunci ke browser). Setiap permintaan dijaga batas per akun (8/menit, 40/hari), verifikasi magic-byte gambar, isolasi prompt-injection, dan mode draf yang tidak mengubah database otomatis.",
     },
     {
         id: "privacy-and-scanning",
