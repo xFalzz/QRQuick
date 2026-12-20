@@ -1,17 +1,23 @@
 "use client";
 
 import { BarChart3, Clock, Copy, QrCode, Trash2 } from "lucide-react";
+import { useLang } from "@/components/LanguageProvider";
 
 export default function LocalHistoryPanel({ items, onRestore, onInspect, onRemove, onNotify }) {
+    const { pick } = useLang();
+
     if (!items || items.length === 0) {
         return (
             <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6 py-14 text-center">
                 <Clock className="mx-auto h-10 w-10 text-[var(--ink-secondary)]" aria-hidden="true" />
                 <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
-                    No saved QR codes yet
+                    {pick("No saved QR codes yet", "Belum ada QR code tersimpan")}
                 </h2>
                 <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-                    Every QR code you generate is stored privately in this browser so you can re-export or check stats anytime.
+                    {pick(
+                        "Every QR code you generate is stored privately in this browser so you can re-export or check stats anytime.",
+                        "Setiap QR code yang Anda buat tersimpan privat di browser ini agar bisa diekspor ulang atau dicek statistiknya kapan saja.",
+                    )}
                 </p>
             </div>
         );
@@ -22,10 +28,13 @@ export default function LocalHistoryPanel({ items, onRestore, onInspect, onRemov
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
-                        Recent browser workspace
+                        {pick("Recent browser workspace", "Riwayat workspace browser")}
                     </h2>
                     <p className="text-sm text-[var(--ink-secondary)]">
-                        Stored locally on this device ({items.length} saved). Dynamic entries include your private edit token.
+                        {pick(
+                            `Stored locally on this device (${items.length} saved). Guest dynamic entries include your private edit token.`,
+                            `Tersimpan lokal di perangkat ini (${items.length} tersimpan). Entri dinamis tamu menyimpan token edit privat Anda.`,
+                        )}
                     </p>
                 </div>
             </div>
@@ -45,13 +54,18 @@ export default function LocalHistoryPanel({ items, onRestore, onInspect, onRemov
                                             : "bg-[var(--status-good-bg)] text-[var(--status-good)]"
                                     }`}
                                 >
-                                    {item.mode === "dynamic" ? `Dynamic · /${item.shortLink}` : "Static"}
+                                    {item.mode === "dynamic"
+                                        ? pick(`Dynamic · /${item.shortLink}`, `Dinamis · /${item.shortLink}`)
+                                        : pick("Static", "Statis")}
                                 </span>
                                 {item.label ? (
                                     <span className="text-xs font-medium text-[var(--ink-primary)]">{item.label}</span>
                                 ) : null}
                             </div>
-                            <p className="truncate font-mono text-xs text-[var(--ink-secondary)]" title={item.longLink || item.encodedValue}>
+                            <p
+                                className="truncate font-mono text-xs text-[var(--ink-secondary)]"
+                                title={item.longLink || item.encodedValue}
+                            >
                                 {item.longLink || item.encodedValue}
                             </p>
                         </div>
@@ -60,10 +74,10 @@ export default function LocalHistoryPanel({ items, onRestore, onInspect, onRemov
                             <button
                                 type="button"
                                 onClick={() => onRestore(item)}
-                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
                             >
                                 <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-                                Load
+                                {pick("Load", "Muat")}
                             </button>
 
                             {item.shortLink ? (
@@ -71,23 +85,26 @@ export default function LocalHistoryPanel({ items, onRestore, onInspect, onRemov
                                     <button
                                         type="button"
                                         onClick={() => onInspect(item.shortLink)}
-                                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--brand-solid)] px-3 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)]"
+                                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--brand-solid)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-solid-hover)]"
                                     >
                                         <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                                        Stats
+                                        {pick("Stats", "Statistik")}
                                     </button>
                                     <button
                                         type="button"
-                                        aria-label={`Copy short URL for ${item.shortLink}`}
+                                        aria-label={pick(
+                                            `Copy short URL for ${item.shortLink}`,
+                                            `Salin short URL untuk ${item.shortLink}`,
+                                        )}
                                         onClick={async () => {
                                             try {
                                                 await navigator.clipboard.writeText(item.encodedValue);
-                                                onNotify("success", "Short link copied.");
+                                                onNotify("success", pick("Short link copied.", "Short link disalin."));
                                             } catch {
-                                                onNotify("error", "Could not copy link.");
+                                                onNotify("error", pick("Could not copy link.", "Gagal menyalin link."));
                                             }
                                         }}
-                                        className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                                        className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
                                     >
                                         <Copy className="h-4 w-4" aria-hidden="true" />
                                     </button>
@@ -96,9 +113,9 @@ export default function LocalHistoryPanel({ items, onRestore, onInspect, onRemov
 
                             <button
                                 type="button"
-                                aria-label="Remove item from browser history"
+                                aria-label={pick("Remove item from browser history", "Hapus item dari riwayat browser")}
                                 onClick={() => onRemove(item.id)}
-                                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger)]"
+                                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger)]"
                             >
                                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>

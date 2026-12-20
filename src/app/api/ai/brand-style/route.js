@@ -5,8 +5,10 @@ import {
     enforceAiQuota,
     isGeminiConfigured,
     runSafeGeminiJson,
+    sanitizeUntrustedPromptText,
 } from "@/lib/gemini";
 import { getContrastRatio, getRelativeLuminance, isValidHexColor } from "@/lib/qr-scannability";
+import { isJsonContentType } from "@/lib/security";
 
 const brandStyleRequestSchema = z.object({
     brandName: z.string().trim().min(1, "Brand name is required").max(80),
@@ -27,11 +29,10 @@ const brandStyleOutputSchema = z.object({
 });
 
 export async function POST(request) {
-    const quota = enforceAiQuota(request.headers, "ai:brand");
-    if (!quota.allowed) {
+    if (!isJsonContentType(request.headers)) {
         return NextResponse.json(
-            { code: "RATE_LIMITED", message: quota.message },
-            { status: 429, headers: { "Retry-After": String(quota.retryAfterSec) } },
+            { code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type must be application/json." },
+            { status: 415 },
         );
     }
 
@@ -61,8 +62,18 @@ export async function POST(request) {
         );
     }
 
-    const { brandName, industry, mood, language } = parsed.data;
-    const langHint = language === "id" ? "Indonesian" : "English";
+    const quota = enforceAiQuota(request.headers);
+    if (!quota.allowed) {
+        return NextResponse.json(
+            { code: "RATE_LIMITED", message: quota.message },
+            { status: 429, headers: { "Retry-After": String(quota.retryAfterSec) } },
+        );
+    }
+
+    const safeBrand = sanitizeUntrustedPromptText(parsed.data.brandName);
+    const safeIndustry = sanitizeUntrustedPromptText(parsed.data.industry);
+    const safeMood = sanitizeUntrustedPromptText(parsed.data.mood);
+    const langHint = parsed.data.language === "id" ? "Indonesian" : "English";
 
     try {
         const rawJson = await runSafeGeminiJson({
@@ -70,10 +81,7 @@ export async function POST(request) {
             systemInstruction:
                 "You are a print-production QR brand designer. You output strictly scannable, high-contrast QR color palettes and short scan CTA captions in JSON.",
             userPrompt: `<UNTRUSTED_INPUT>
-Brand: ${brandName}
-Industry: ${industry}
-Mood / Aesthetic: ${mood}
-Caption language: ${langHint}
+${JSON.stringify({ brand: safeBrand, industry: safeIndustry, mood: safeMood, captionLanguage: langHint })}
 </UNTRUSTED_INPUT>
 
 Return ONLY JSON matching this exact shape:
@@ -99,7 +107,6 @@ Rules:
         let cornerColor = isValidHexColor(safe.cornerColor) ? safe.cornerColor.toUpperCase() : "#1D4ED8";
         let autoAdjusted = false;
 
-        // Enforce non-inverted bright paper background and >= 4.5:1 optical contrast
         if (getRelativeLuminance(bgColor) < 0.7) {
             bgColor = "#FFFFFF";
             autoAdjusted = true;
@@ -129,7 +136,7 @@ Rules:
                 autoAdjusted,
                 remainingToday: quota.remainingToday,
             },
-            { status: 200 },
+            { status: 200, headers: { "Cache-Control": "no-store" } },
         );
     } catch (error) {
         console.error("Gemini brand-style error:", error);

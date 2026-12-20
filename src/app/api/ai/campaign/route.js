@@ -5,7 +5,9 @@ import {
     enforceAiQuota,
     isGeminiConfigured,
     runSafeGeminiJson,
+    sanitizeUntrustedPromptText,
 } from "@/lib/gemini";
+import { isJsonContentType } from "@/lib/security";
 import { validateCustomSlug, validateTargetUrl } from "@/lib/url-validation";
 
 const campaignRequestSchema = z.object({
@@ -44,11 +46,10 @@ function slugifySafe(raw, fallback) {
 }
 
 export async function POST(request) {
-    const quota = enforceAiQuota(request.headers, "ai:campaign");
-    if (!quota.allowed) {
+    if (!isJsonContentType(request.headers)) {
         return NextResponse.json(
-            { code: "RATE_LIMITED", message: quota.message },
-            { status: 429, headers: { "Retry-After": String(quota.retryAfterSec) } },
+            { code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type must be application/json." },
+            { status: 415 },
         );
     }
 
@@ -87,6 +88,15 @@ export async function POST(request) {
         return NextResponse.json({ code: "INVALID_URL", message: urlCheck.error }, { status: 422 });
     }
 
+    const quota = enforceAiQuota(request.headers);
+    if (!quota.allowed) {
+        return NextResponse.json(
+            { code: "RATE_LIMITED", message: quota.message },
+            { status: 429, headers: { "Retry-After": String(quota.retryAfterSec) } },
+        );
+    }
+
+    const safeBrief = sanitizeUntrustedPromptText(parsed.data.brief);
     const langHint = parsed.data.language === "id" ? "Indonesian" : "English";
 
     try {
@@ -95,8 +105,7 @@ export async function POST(request) {
             systemInstruction:
                 "You are a growth marketing planner specializing in QR code and short-link UTM attribution. You return clean campaign drafts in JSON.",
             userPrompt: `<UNTRUSTED_INPUT>
-Campaign brief: ${parsed.data.brief}
-Caption language: ${langHint}
+${JSON.stringify({ campaignBrief: safeBrief, captionLanguage: langHint })}
 </UNTRUSTED_INPUT>
 
 Propose 3 to 5 distinct QR/short-link placements (e.g. table-tent, instagram-bio, flyer, packaging, email) and return ONLY JSON:
@@ -118,19 +127,22 @@ Propose 3 to 5 distinct QR/short-link placements (e.g. table-tent, instagram-bio
         const safe = campaignOutputSchema.parse(rawJson);
 
         // Build final destination URLs strictly on the server from the user's validated baseUrl
-        // so AI output can never hijack or redirect to an untrusted host.
         const items = safe.items.slice(0, 5).map((item, idx) => {
+            const cleanSource = item.utmSource.toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 40) || "qrquick";
+            const cleanMedium = item.utmMedium.toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 40) || "qr";
+            const cleanCampaign = item.utmCampaign.toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 60) || "campaign";
+
             const target = new URL(urlCheck.url);
-            target.searchParams.set("utm_source", item.utmSource.toLowerCase().replace(/[^a-z0-9_-]/g, "_"));
-            target.searchParams.set("utm_medium", item.utmMedium.toLowerCase().replace(/[^a-z0-9_-]/g, "_"));
-            target.searchParams.set("utm_campaign", item.utmCampaign.toLowerCase().replace(/[^a-z0-9_-]/g, "_"));
+            target.searchParams.set("utm_source", cleanSource);
+            target.searchParams.set("utm_medium", cleanMedium);
+            target.searchParams.set("utm_campaign", cleanCampaign);
 
             return {
                 channel: item.channel,
                 alias: slugifySafe(item.alias, `camp-${idx + 1}-${Date.now().toString(36).slice(-4)}`),
-                utmSource: item.utmSource,
-                utmMedium: item.utmMedium,
-                utmCampaign: item.utmCampaign,
+                utmSource: cleanSource,
+                utmMedium: cleanMedium,
+                utmCampaign: cleanCampaign,
                 caption: item.caption,
                 destinationUrl: target.toString(),
             };
@@ -144,7 +156,7 @@ Propose 3 to 5 distinct QR/short-link placements (e.g. table-tent, instagram-bio
                 items,
                 remainingToday: quota.remainingToday,
             },
-            { status: 200 },
+            { status: 200, headers: { "Cache-Control": "no-store" } },
         );
     } catch (error) {
         console.error("Gemini campaign planner error:", error);

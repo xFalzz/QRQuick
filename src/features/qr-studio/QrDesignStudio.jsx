@@ -4,8 +4,10 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, Palette, Trash2, Upload } from "lucide-react";
 import { BUILTIN_LOGO_PRESETS, DESIGN_PRESETS, FRAME_STYLES } from "./presets";
 import { isValidHexColor } from "@/lib/qr-scannability";
+import { useLang } from "@/components/LanguageProvider";
 
 function ColorInput({ id, label, value, onChange, disabled = false }) {
+    const { pick } = useLang();
     const [draft, setDraft] = useState(null);
     const displayValue = draft ?? value;
 
@@ -33,7 +35,7 @@ function ColorInput({ id, label, value, onChange, disabled = false }) {
                     id={`${id}-picker`}
                     type="color"
                     disabled={disabled}
-                    aria-label={`${label} swatch picker`}
+                    aria-label={pick(`${label} swatch picker`, `Pemilih warna ${label}`)}
                     value={value}
                     onChange={handlePickerChange}
                     className="h-11 w-12 shrink-0 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 disabled:opacity-40"
@@ -54,33 +56,63 @@ function ColorInput({ id, label, value, onChange, disabled = false }) {
     );
 }
 
+/**
+ * Downscales and rasterizes uploaded logo images to a safe <=256px PNG data URL via offscreen canvas.
+ * Eliminates SVG script/XSS injection and prevents multi-MB localStorage quota overflow.
+ */
+async function rasterizeLogoFile(file) {
+    const bitmap = await createImageBitmap(file);
+    try {
+        const maxDim = 256;
+        const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+        const w = Math.max(1, Math.round(bitmap.width * scale));
+        const h = Math.max(1, Math.round(bitmap.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(bitmap, 0, 0, w, h);
+        return canvas.toDataURL("image/png");
+    } finally {
+        bitmap.close();
+    }
+}
+
 export default function QrDesignStudio({ design, onChange, onLogoError }) {
+    const { pick } = useLang();
     const [open, setOpen] = useState(true);
 
-    const handleLogoUpload = (event) => {
+    const handleLogoUpload = async (event) => {
         const file = event.target.files?.[0];
+        event.target.value = "";
         if (!file) return;
 
-        const allowedTypes = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+        const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
         if (!allowedTypes.includes(file.type)) {
-            onLogoError("Upload a PNG, JPG, WEBP, or SVG logo file.");
+            onLogoError(
+                pick(
+                    "Upload a PNG, JPG, or WEBP logo image (SVG upload is disabled for export security).",
+                    "Unggah logo berformat PNG, JPG, atau WEBP (unggahan SVG dinonaktifkan demi keamanan ekspor).",
+                ),
+            );
             return;
         }
         if (file.size > 2 * 1024 * 1024) {
-            onLogoError("Logo file must be 2MB or smaller.");
+            onLogoError(pick("Logo file must be 2 MB or smaller.", "Ukuran file logo maksimal 2 MB."));
             return;
         }
 
-        const reader = new FileReader();
-        reader.onload = () => {
+        try {
+            const safePngDataUrl = await rasterizeLogoFile(file);
             onChange({
-                logoDataUrl: String(reader.result || ""),
+                logoDataUrl: safePngDataUrl,
                 logoPresetId: "custom",
                 errorCorrection: "H",
             });
-        };
-        reader.readAsDataURL(file);
-        event.target.value = "";
+        } catch {
+            onLogoError(pick("Could not process this image file. Try a standard PNG or JPG.", "Gagal memproses file gambar. Gunakan PNG atau JPG standar."));
+        }
     };
 
     return (
@@ -90,11 +122,11 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                 onClick={() => setOpen((v) => !v)}
                 aria-expanded={open}
                 aria-controls="design-studio-panel"
-                className="flex min-h-11 w-full items-center justify-between rounded-lg text-left font-semibold text-[var(--ink-primary)]"
+                className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between rounded-lg px-2 text-left font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
             >
                 <span className="inline-flex items-center gap-2 text-base">
                     <Palette className="h-5 w-5 text-[var(--brand-accent)]" aria-hidden="true" />
-                    Design & Branding Studio
+                    {pick("Design & Branding Studio", "Studio Desain & Branding")}
                 </span>
                 {open ? (
                     <ChevronUp className="h-5 w-5 text-[var(--ink-secondary)]" aria-hidden="true" />
@@ -104,10 +136,12 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
             </button>
 
             {open ? (
-                <div id="design-studio-panel" className="mt-4 space-y-6">
+                <div id="design-studio-panel" className="animate-fade-slide-in mt-4 space-y-6">
                     {/* 1-Click Style Presets */}
                     <div>
-                        <p className="mb-2 text-sm font-medium text-[var(--ink-primary)]">Quick style presets</p>
+                        <p className="mb-2 text-sm font-medium text-[var(--ink-primary)]">
+                            {pick("Quick style presets", "Preset gaya cepat")}
+                        </p>
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                             {DESIGN_PRESETS.map((preset) => (
                                 <button
@@ -133,7 +167,7 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                                         style={{ backgroundColor: preset.dotsColor }}
                                         aria-hidden="true"
                                     />
-                                    <span className="truncate">{preset.name}</span>
+                                    <span className="truncate">{pick(preset.name, preset.nameId)}</span>
                                 </button>
                             ))}
                         </div>
@@ -143,19 +177,19 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <ColorInput
                             id="design-dots-color"
-                            label="Dots color"
+                            label={pick("Dots color", "Warna modul")}
                             value={design.dotsColor}
                             onChange={(val) => onChange({ dotsColor: val })}
                         />
                         <ColorInput
                             id="design-corner-color"
-                            label="Corner eye color"
+                            label={pick("Corner eye color", "Warna sudut mata")}
                             value={design.cornerColor}
                             onChange={(val) => onChange({ cornerColor: val })}
                         />
                         <ColorInput
                             id="design-bg-color"
-                            label="Background"
+                            label={pick("Background", "Latar belakang")}
                             value={design.bgColor}
                             disabled={design.transparentBg}
                             onChange={(val) => onChange({ bgColor: val })}
@@ -170,14 +204,14 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                             checked={design.transparentBg}
                             onChange={(e) => onChange({ transparentBg: e.target.checked })}
                         />
-                        Transparent background (PNG / SVG / WEBP)
+                        {pick("Transparent background (PNG / SVG / WEBP)", "Latar belakang transparan (PNG / SVG / WEBP)")}
                     </label>
 
                     {/* Pattern Geometry & Print Controls */}
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <label htmlFor="design-dot-style" className="block text-sm font-medium text-[var(--ink-primary)]">
-                                Dots style
+                                {pick("Dots style", "Bentuk modul")}
                             </label>
                             <select
                                 id="design-dot-style"
@@ -185,18 +219,18 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                                 value={design.dotType}
                                 onChange={(e) => onChange({ dotType: e.target.value })}
                             >
-                                <option value="square">Square</option>
-                                <option value="dots">Dots</option>
-                                <option value="rounded">Rounded</option>
-                                <option value="extra-rounded">Extra Rounded</option>
-                                <option value="classy">Classy</option>
-                                <option value="classy-rounded">Classy Rounded</option>
+                                <option value="square">{pick("Square", "Kotak (Klasik)")}</option>
+                                <option value="dots">{pick("Dots", "Titik Bulat")}</option>
+                                <option value="rounded">{pick("Rounded", "Sudut Tumpul")}</option>
+                                <option value="extra-rounded">{pick("Extra Rounded", "Sangat Bulat")}</option>
+                                <option value="classy">{pick("Classy", "Elegan")}</option>
+                                <option value="classy-rounded">{pick("Classy Rounded", "Elegan Tumpul")}</option>
                             </select>
                         </div>
 
                         <div className="space-y-1.5">
                             <label htmlFor="design-corner-style" className="block text-sm font-medium text-[var(--ink-primary)]">
-                                Corner eye style
+                                {pick("Corner eye style", "Bentuk sudut mata")}
                             </label>
                             <select
                                 id="design-corner-style"
@@ -209,15 +243,15 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                                     })
                                 }
                             >
-                                <option value="square">Square</option>
-                                <option value="dot">Dot</option>
-                                <option value="extra-rounded">Extra Rounded</option>
+                                <option value="square">{pick("Square", "Kotak")}</option>
+                                <option value="dot">{pick("Dot", "Lingkaran")}</option>
+                                <option value="extra-rounded">{pick("Extra Rounded", "Sudut Bulat")}</option>
                             </select>
                         </div>
 
                         <div className="space-y-1.5">
                             <label htmlFor="design-ecc" className="block text-sm font-medium text-[var(--ink-primary)]">
-                                Error correction level
+                                {pick("Error correction level", "Tingkat koreksi galat (ECC)")}
                             </label>
                             <select
                                 id="design-ecc"
@@ -225,17 +259,17 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                                 value={design.errorCorrection}
                                 onChange={(e) => onChange({ errorCorrection: e.target.value })}
                             >
-                                <option value="L">L: Low (7%, cleanest pattern)</option>
-                                <option value="M">M: Medium (15%, balanced)</option>
-                                <option value="Q">Q: Quartile (25%, durable)</option>
-                                <option value="H">H: High (30%, best with logos)</option>
+                                <option value="L">{pick("L: Low (7%, cleanest pattern)", "L: Rendah (7%, pola paling renggang)")}</option>
+                                <option value="M">{pick("M: Medium (15%, balanced)", "M: Sedang (15%, seimbang)")}</option>
+                                <option value="Q">{pick("Q: Quartile (25%, durable)", "Q: Kuartil (25%, tahan goresan)")}</option>
+                                <option value="H">{pick("H: High (30%, best with logos)", "H: Tinggi (30%, terbaik untuk logo)")}</option>
                             </select>
                         </div>
 
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
                                 <label htmlFor="design-margin" className="text-sm font-medium text-[var(--ink-primary)]">
-                                    Quiet zone margin
+                                    {pick("Quiet zone margin", "Margin zona tenang")}
                                 </label>
                                 <span className="font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
                                     {design.margin}px
@@ -257,18 +291,20 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                     {/* Center Logo (Optional, Zero Forced Watermark) */}
                     <div className="space-y-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-sm font-medium text-[var(--ink-primary)]">Center logo (optional)</p>
+                            <p className="text-sm font-medium text-[var(--ink-primary)]">
+                                {pick("Center logo (optional)", "Logo tengah (opsional)")}
+                            </p>
                             <div className="flex items-center gap-2">
                                 <label
                                     htmlFor="custom-logo-upload"
-                                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-canvas)] focus-within:ring-2 focus-within:ring-[var(--brand-accent)]"
+                                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-canvas)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--brand-accent)]"
                                 >
                                     <Upload className="h-4 w-4" aria-hidden="true" />
-                                    Upload logo
+                                    {pick("Upload logo", "Unggah logo")}
                                     <input
                                         id="custom-logo-upload"
                                         type="file"
-                                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                        accept="image/png,image/jpeg,image/webp"
                                         onChange={handleLogoUpload}
                                         className="sr-only"
                                     />
@@ -277,11 +313,11 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                                     <button
                                         type="button"
                                         onClick={() => onChange({ logoDataUrl: "", logoPresetId: "none" })}
-                                        aria-label="Remove center logo"
+                                        aria-label={pick("Remove center logo", "Hapus logo tengah")}
                                         className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--status-danger)] hover:bg-[var(--status-danger-bg)]"
                                     >
                                         <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                        Remove
+                                        {pick("Remove", "Hapus")}
                                     </button>
                                 ) : null}
                             </div>
@@ -312,7 +348,7 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                                             /* eslint-disable-next-line @next/next/no-img-element */
                                             <img src={logo.dataUrl} alt="" width={18} height={18} className="h-4.5 w-4.5 rounded" />
                                         ) : null}
-                                        {logo.name}
+                                        {pick(logo.name, logo.nameId)}
                                     </button>
                                 );
                             })}
@@ -322,7 +358,7 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                             <div className="space-y-1 pt-1">
                                 <div className="flex items-center justify-between">
                                     <label htmlFor="design-logo-size" className="text-xs font-medium text-[var(--ink-secondary)]">
-                                        Logo size (kept under 40% for safe scanning)
+                                        {pick("Logo size (kept under 40% for safe scanning)", "Ukuran logo (dijaga di bawah 40% agar tetap terbaca)")}
                                     </label>
                                     <span className="font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
                                         {Math.round(design.logoSize * 100)}%
@@ -336,7 +372,7 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                                     step={0.02}
                                     value={design.logoSize}
                                     onChange={(e) => onChange({ logoSize: Number(e.target.value) })}
-                                    className="h-9 w-full accent-[var(--brand-solid)]"
+                                    className="h-11 w-full accent-[var(--brand-solid)]"
                                 />
                             </div>
                         ) : null}
@@ -344,7 +380,9 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
 
                     {/* CTA Print Frame */}
                     <div className="space-y-3">
-                        <p className="text-sm font-medium text-[var(--ink-primary)]">Print frame & CTA caption</p>
+                        <p className="text-sm font-medium text-[var(--ink-primary)]">
+                            {pick("Print frame & CTA caption", "Bingkai cetak & teks CTA")}
+                        </p>
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                             {FRAME_STYLES.map((frame) => {
                                 const active = design.frameStyle === frame.id;
@@ -360,7 +398,7 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                                                 : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
                                         }`}
                                     >
-                                        {frame.name}
+                                        {pick(frame.name, frame.nameId)}
                                     </button>
                                 );
                             })}
@@ -370,7 +408,7 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                             <div className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2">
                                 <div className="space-y-1.5">
                                     <label htmlFor="frame-label" className="block text-sm font-medium text-[var(--ink-primary)]">
-                                        Frame caption
+                                        {pick("Frame caption", "Teks bingkai")}
                                     </label>
                                     <input
                                         id="frame-label"
@@ -384,7 +422,7 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                                 </div>
                                 <ColorInput
                                     id="frame-color"
-                                    label="Frame color"
+                                    label={pick("Frame color", "Warna bingkai")}
                                     value={design.frameColor}
                                     onChange={(val) => onChange({ frameColor: val })}
                                 />

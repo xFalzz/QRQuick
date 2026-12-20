@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import AuthForm from "@/features/auth/AuthForm";
 import { getServerSession, isGoogleAuthConfigured } from "@/lib/auth";
+import { getSafeNextPath } from "@/lib/url-validation";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +15,7 @@ export const metadata = {
 export default async function LoginPage({ searchParams }) {
     const session = await getServerSession(await headers());
     const params = await searchParams;
-    const nextPath = typeof params?.next === "string" && params.next.startsWith("/") && !params.next.startsWith("//")
-        ? params.next
-        : "/dashboard";
+    const nextPath = getSafeNextPath(params?.next);
 
     if (session?.user?.id) {
         redirect(nextPath);

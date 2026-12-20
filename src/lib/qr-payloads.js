@@ -1,5 +1,9 @@
 import { appendUtmParams, normalizeUrlInput, validateTargetUrl } from "./url-validation";
 
+function msg(lang, en, id) {
+    return lang === "id" ? id : en;
+}
+
 export function escapeWifiValue(str = "") {
     return String(str).replace(/([\\;,:"])/g, "\\$1");
 }
@@ -36,13 +40,11 @@ export function buildAppUrl(platform, rawUrlOrId = "") {
     if (/^https?:\/\//i.test(val)) return val;
 
     if (platform === "android") {
-        // Package ID like com.whatsapp -> Google Play Store URL
         if (/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/.test(val)) {
             return `https://play.google.com/store/apps/details?id=${encodeURIComponent(val)}`;
         }
     }
     if (platform === "ios") {
-        // Numeric App Store ID like 310633997 or id310633997
         const cleanId = val.replace(/^id/i, "");
         if (/^\d{5,15}$/.test(cleanId)) {
             return `https://apps.apple.com/app/id${cleanId}`;
@@ -60,7 +62,9 @@ export function buildQrPayload(qrType, forms) {
         case "text":
             return (forms.text?.value || "").trim();
         case "wifi": {
-            const ssid = escapeWifiValue(forms.wifi?.ssid?.trim() || "");
+            const rawSsid = forms.wifi?.ssid?.trim() || "";
+            if (!rawSsid) return "";
+            const ssid = escapeWifiValue(rawSsid);
             const enc = forms.wifi?.encryption || "WPA";
             const pass = enc === "nopass" ? "" : escapeWifiValue(forms.wifi?.password || "");
             const hidden = forms.wifi?.hidden ? "H:true;" : "";
@@ -69,9 +73,9 @@ export function buildQrPayload(qrType, forms) {
         case "whatsapp": {
             const digits = sanitizePhoneDigits(forms.whatsapp?.phone || "");
             if (!digits) return "";
-            const msg = forms.whatsapp?.message?.trim();
-            if (!msg) return `https://wa.me/${digits}`;
-            const params = new URLSearchParams({ text: msg });
+            const msgText = forms.whatsapp?.message?.trim();
+            if (!msgText) return `https://wa.me/${digits}`;
+            const params = new URLSearchParams({ text: msgText });
             return `https://wa.me/${digits}?${params.toString()}`;
         }
         case "phone": {
@@ -81,17 +85,25 @@ export function buildQrPayload(qrType, forms) {
         case "email": {
             const to = (forms.email?.to || "").trim();
             if (!to) return "";
-            const params = new URLSearchParams();
-            if (forms.email?.subject?.trim()) params.set("subject", forms.email.subject.trim());
-            if (forms.email?.body?.trim()) params.set("body", forms.email.body.trim());
-            const query = params.toString();
-            return query ? `mailto:${encodeURIComponent(to)}?${query}` : `mailto:${encodeURIComponent(to)}`;
+            // Preserve literal '@' and encode query parameters with %20 (RFC 6068)
+            const encodedTo = to
+                .split("@")
+                .map((part) => encodeURIComponent(part))
+                .join("@");
+            const queryParts = [];
+            if (forms.email?.subject?.trim()) {
+                queryParts.push(`subject=${encodeURIComponent(forms.email.subject.trim())}`);
+            }
+            if (forms.email?.body?.trim()) {
+                queryParts.push(`body=${encodeURIComponent(forms.email.body.trim())}`);
+            }
+            return queryParts.length > 0 ? `mailto:${encodedTo}?${queryParts.join("&")}` : `mailto:${encodedTo}`;
         }
         case "sms": {
             const tel = sanitizeTelNumber(forms.sms?.phone || "");
             if (!tel) return "";
-            const msg = forms.sms?.message?.trim();
-            return msg ? `sms:${tel}?body=${encodeURIComponent(msg)}` : `sms:${tel}`;
+            const msgText = forms.sms?.message?.trim();
+            return msgText ? `sms:${tel}?body=${encodeURIComponent(msgText)}` : `sms:${tel}`;
         }
         case "vcard": {
             const v = forms.vcard || {};
@@ -110,8 +122,10 @@ export function buildQrPayload(qrType, forms) {
             if (v.email?.trim()) lines.push(`EMAIL:${escapeVCardValue(v.email.trim())}`);
             if (v.address?.trim()) lines.push(`ADR:;;${escapeVCardValue(v.address.trim())};;;;`);
             if (v.website?.trim()) {
-                const web = normalizeUrlInput(v.website.trim(), { allowImplicitHttps: true });
-                lines.push(`URL:${web}`);
+                const webCheck = validateTargetUrl(v.website.trim(), { allowImplicitHttps: true });
+                if (webCheck.valid) {
+                    lines.push(`URL:${escapeVCardValue(webCheck.url)}`);
+                }
             }
             if (v.note?.trim()) lines.push(`NOTE:${escapeVCardValue(v.note.trim())}`);
             lines.push("END:VCARD");
@@ -160,87 +174,171 @@ export function isTrackableType(qrType) {
     return ["url", "pdf", "gdocs", "gdrive", "image", "apps"].includes(qrType);
 }
 
-export function validateQrForm(qrType, forms) {
+export function getFormSectionForType(qrType) {
+    if (["pdf", "gdocs", "gdrive", "image"].includes(qrType)) return "file";
+    return qrType;
+}
+
+export function validateQrForm(qrType, forms, lang = "en") {
     switch (qrType) {
         case "url": {
-            const check = validateTargetUrl(forms.url?.value || "", { allowImplicitHttps: true });
+            const check = validateTargetUrl(forms.url?.value || "", { allowImplicitHttps: true, lang });
             return check.valid ? { valid: true } : { valid: false, message: check.error };
         }
         case "text": {
             const txt = (forms.text?.value || "").trim();
-            if (!txt) return { valid: false, message: "Enter text content to encode." };
-            if (txt.length > 1200) return { valid: false, message: "Keep plain text under 1,200 characters for reliable scanning." };
+            if (!txt) return { valid: false, message: msg(lang, "Enter text content to encode.", "Masukkan teks yang akan dikodekan.") };
+            if (txt.length > 1200) {
+                return {
+                    valid: false,
+                    message: msg(
+                        lang,
+                        "Keep plain text under 1,200 characters for reliable scanning.",
+                        "Batasi teks di bawah 1.200 karakter agar QR mudah dipindai.",
+                    ),
+                };
+            }
             return { valid: true };
         }
         case "wifi": {
-            if (!forms.wifi?.ssid?.trim()) return { valid: false, message: "Network name (SSID) is required." };
+            if (!forms.wifi?.ssid?.trim()) {
+                return { valid: false, message: msg(lang, "Network name (SSID) is required.", "Nama jaringan (SSID) wajib diisi.") };
+            }
             if (forms.wifi?.encryption !== "nopass" && !forms.wifi?.password) {
-                return { valid: false, message: "Enter a WiFi password or select No Password." };
+                return {
+                    valid: false,
+                    message: msg(
+                        lang,
+                        "Enter a WiFi password or select No Password.",
+                        "Masukkan kata sandi WiFi atau pilih Tanpa Kata Sandi.",
+                    ),
+                };
             }
             return { valid: true };
         }
         case "whatsapp": {
             const digits = sanitizePhoneDigits(forms.whatsapp?.phone || "");
             if (digits.length < 7 || digits.length > 15) {
-                return { valid: false, message: "Enter a valid phone number with country code (e.g. +6281234567890)." };
+                return {
+                    valid: false,
+                    message: msg(
+                        lang,
+                        "Enter a valid phone number with country code (e.g. +6281234567890).",
+                        "Masukkan nomor WhatsApp valid beserta kode negara (mis. +6281234567890).",
+                    ),
+                };
             }
             return { valid: true };
         }
         case "phone": {
             const digits = sanitizePhoneDigits(forms.phone?.number || "");
             if (digits.length < 4 || digits.length > 15) {
-                return { valid: false, message: "Enter a valid phone number." };
+                return { valid: false, message: msg(lang, "Enter a valid phone number.", "Masukkan nomor telepon yang valid.") };
             }
             return { valid: true };
         }
         case "email": {
             const to = (forms.email?.to || "").trim();
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-                return { valid: false, message: "Enter a valid recipient email address (e.g. hello@example.com)." };
+                return {
+                    valid: false,
+                    message: msg(
+                        lang,
+                        "Enter a valid recipient email address (e.g. hello@example.com).",
+                        "Masukkan alamat email penerima yang valid (mis. halo@tokoku.id).",
+                    ),
+                };
             }
             return { valid: true };
         }
         case "sms": {
             const digits = sanitizePhoneDigits(forms.sms?.phone || "");
             if (digits.length < 4 || digits.length > 15) {
-                return { valid: false, message: "Enter a valid recipient phone number." };
+                return { valid: false, message: msg(lang, "Enter a valid recipient phone number.", "Masukkan nomor telepon penerima yang valid.") };
             }
             return { valid: true };
         }
         case "vcard": {
             const hasIdentity = Boolean(forms.vcard?.firstName?.trim() || forms.vcard?.organization?.trim());
             if (!hasIdentity) {
-                return { valid: false, message: "Enter at least a first name or organization name." };
+                return {
+                    valid: false,
+                    message: msg(lang, "Enter at least a first name or organization name.", "Isi minimal nama depan atau nama organisasi."),
+                };
             }
             const hasContact = Boolean(forms.vcard?.phone?.trim() || forms.vcard?.email?.trim());
             if (!hasContact) {
-                return { valid: false, message: "Enter at least a phone number or email address." };
+                return {
+                    valid: false,
+                    message: msg(lang, "Enter at least a phone number or email address.", "Isi minimal nomor telepon atau alamat email."),
+                };
+            }
+            if (forms.vcard?.website?.trim()) {
+                const webCheck = validateTargetUrl(forms.vcard.website.trim(), { allowImplicitHttps: true, lang });
+                if (!webCheck.valid) {
+                    return {
+                        valid: false,
+                        message: msg(lang, `Website: ${webCheck.error}`, `Situs web: ${webCheck.error}`),
+                    };
+                }
             }
             return { valid: true };
         }
         case "maps":
             return forms.maps?.location?.trim()
                 ? { valid: true }
-                : { valid: false, message: "Enter an address, place name, or latitude,longitude coordinates." };
-        case "event":
-            if (!forms.event?.title?.trim()) return { valid: false, message: "Event title is required." };
-            if (!forms.event?.start) return { valid: false, message: "Start date and time are required." };
+                : {
+                      valid: false,
+                      message: msg(
+                          lang,
+                          "Enter an address, place name, or latitude,longitude coordinates.",
+                          "Masukkan alamat, nama tempat, atau koordinat lintang,bujur.",
+                      ),
+                  };
+        case "event": {
+            if (!forms.event?.title?.trim()) {
+                return { valid: false, message: msg(lang, "Event title is required.", "Judul acara wajib diisi.") };
+            }
+            if (!forms.event?.start) {
+                return { valid: false, message: msg(lang, "Start date and time are required.", "Tanggal & waktu mulai wajib diisi.") };
+            }
+            const startDate = new Date(forms.event.start);
+            if (Number.isNaN(startDate.getTime())) {
+                return { valid: false, message: msg(lang, "Start date and time are invalid.", "Format tanggal & waktu mulai tidak valid.") };
+            }
+            if (forms.event?.end) {
+                const endDate = new Date(forms.event.end);
+                if (Number.isNaN(endDate.getTime()) || endDate < startDate) {
+                    return {
+                        valid: false,
+                        message: msg(lang, "End time must be after the start time.", "Waktu selesai harus setelah waktu mulai."),
+                    };
+                }
+            }
             return { valid: true };
+        }
         case "apps": {
             const built = buildAppUrl(forms.apps?.platform, forms.apps?.url);
-            const check = validateTargetUrl(built);
+            const check = validateTargetUrl(built, { lang });
             return check.valid
                 ? { valid: true }
-                : { valid: false, message: "Enter a valid app URL, Android package ID (com.example.app), or numeric iOS App ID." };
+                : {
+                      valid: false,
+                      message: msg(
+                          lang,
+                          "Enter a valid app URL, Android package ID (com.example.app), or numeric iOS App ID.",
+                          "Masukkan URL aplikasi, Android package ID (com.example.app), atau iOS App ID numerik yang valid.",
+                      ),
+                  };
         }
         case "pdf":
         case "gdocs":
         case "gdrive":
         case "image": {
-            const check = validateTargetUrl(forms.file?.url || "", { allowImplicitHttps: true });
+            const check = validateTargetUrl(forms.file?.url || "", { allowImplicitHttps: true, lang });
             return check.valid ? { valid: true } : { valid: false, message: check.error };
         }
         default:
-            return { valid: false, message: "Unsupported QR type." };
+            return { valid: false, message: msg(lang, "Unsupported QR type.", "Tipe QR tidak didukung.") };
     }
 }

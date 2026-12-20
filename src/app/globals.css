@@ -8,6 +8,8 @@
 
 :root {
     --radius: 0.75rem;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     color-scheme: light dark;
 
     /* Optical Print Proof palette (light defaults + prefers-color-scheme fallback) */
@@ -29,6 +31,8 @@
     --status-warn-bg: #fffbeb;
     --status-danger: #b91c1c;
     --status-danger-bg: #fef2f2;
+    --status-danger-solid: #b91c1c;
+    --status-danger-solid-hover: #991b1b;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -51,6 +55,8 @@
         --status-warn-bg: #362506;
         --status-danger: #f87171;
         --status-danger-bg: #3b1111;
+        --status-danger-solid: #dc2626;
+        --status-danger-solid-hover: #b91c1c;
     }
 }
 
@@ -74,6 +80,7 @@
         --ink-primary: light-dark(#141413, #f3f4f6);
         --ink-secondary: light-dark(#52524c, #b0b7c5);
         --brand-accent: light-dark(#1d4ed8, #60a5fa);
+        --brand-solid-hover: light-dark(#1e40af, #2563eb);
         --brand-tint: light-dark(#eff6ff, #172554);
         --status-good: light-dark(#047857, #34d399);
         --status-good-bg: light-dark(#ecfdf5, #052e22);
@@ -81,6 +88,8 @@
         --status-warn-bg: light-dark(#fffbeb, #362506);
         --status-danger: light-dark(#b91c1c, #f87171);
         --status-danger-bg: light-dark(#fef2f2, #3b1111);
+        --status-danger-solid: light-dark(#b91c1c, #dc2626);
+        --status-danger-solid-hover: light-dark(#991b1b, #b91c1c);
     }
 }
 
@@ -127,6 +136,11 @@
 @layer base {
     html {
         scroll-behavior: smooth;
+        scroll-padding-top: 5.25rem;
+    }
+
+    [id] {
+        scroll-margin-top: 5.25rem;
     }
 
     body {
@@ -135,6 +149,7 @@
         font-family: var(--font-sans);
         -webkit-font-smoothing: antialiased;
         text-rendering: optimizeLegibility;
+        overflow-x: clip;
     }
 
     a[href],
@@ -152,6 +167,10 @@
     input:disabled,
     select:disabled {
         cursor: not-allowed;
+    }
+
+    button:not(:disabled):active {
+        transform: scale(0.98);
     }
 
     :focus-visible {
@@ -173,6 +192,18 @@
     }
 }
 
+/* Hover lift gated strictly to fine pointer devices (no sticky hover on touch screens) */
+.card-hover {
+    transition: border-color 160ms var(--ease-out), transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .card-hover:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px -8px color-mix(in srgb, var(--ink-primary) 12%, transparent);
+    }
+}
+
 /* Form controls */
 .qr-input {
     width: 100%;
@@ -184,7 +215,7 @@
     color: var(--ink-primary);
     font-size: 0.9375rem;
     line-height: 1.5;
-    transition: border-color 150ms ease, box-shadow 150ms ease;
+    transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
 }
 
 .qr-input::placeholder {
@@ -207,29 +238,64 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Purposeful GPU-composited UI animations */
+@keyframes fade-slide-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.animate-fade-slide-in {
+    animation: fade-slide-in 170ms var(--ease-out);
+}
+
+.animate-toast-in {
+    animation: toast-in 200ms var(--ease-out);
+}
+
 /* Radix Accordion transitions */
 @keyframes accordion-down {
     from {
         height: 0;
+        opacity: 0;
     }
     to {
         height: var(--radix-accordion-content-height);
+        opacity: 1;
     }
 }
 
 @keyframes accordion-up {
     from {
         height: var(--radix-accordion-content-height);
+        opacity: 1;
     }
     to {
         height: 0;
+        opacity: 0;
     }
 }
 
 .animate-accordion-down {
-    animation: accordion-down 0.18s ease-out;
+    animation: accordion-down 200ms var(--ease-out);
 }
 
 .animate-accordion-up {
-    animation: accordion-up 0.18s ease-out;
+    animation: accordion-up 160ms var(--ease-out);
 }

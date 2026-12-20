@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
     Archive,
@@ -23,6 +23,7 @@ import HowItWorks from "./HowItWorks";
 import AccordionComponent from "./AccordionComponent";
 import { addHistoryEntry } from "@/features/qr-studio/history-store";
 import { normalizeUrlInput } from "@/lib/url-validation";
+import { safeReadJson } from "@/lib/utils";
 
 export default function HomeClient() {
     const { t, pick } = useLang();
@@ -33,6 +34,13 @@ export default function HomeClient() {
     const [error, setError] = useState(null);
     const [created, setCreated] = useState(null);
     const [copied, setCopied] = useState(false);
+    const copyTimerRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        };
+    }, []);
 
     const handleQuickShorten = async (event) => {
         event.preventDefault();
@@ -54,8 +62,8 @@ export default function HomeClient() {
                 }),
                 signal: AbortSignal.timeout(10_000),
             });
-            const data = await res.json();
-            if (!res.ok) {
+            const data = await safeReadJson(res);
+            if (!res.ok || !data) {
                 setError(data?.message || pick("Could not shorten link.", "Gagal memperpendek link."));
                 return;
             }
@@ -66,7 +74,7 @@ export default function HomeClient() {
                 qrType: "url",
                 mode: "dynamic",
                 shortLink: data.shortLink,
-                editToken: data.editToken,
+                editToken: data.editToken || undefined,
                 encodedValue: shortUrl,
                 longLink: data.longLink,
                 isActive: data.isActive,
@@ -84,7 +92,8 @@ export default function HomeClient() {
         try {
             await navigator.clipboard.writeText(created.shortUrl);
             setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
         } catch {
             // ignore
         }
@@ -154,11 +163,11 @@ export default function HomeClient() {
     ];
 
     const quickTools = [
-        { href: "/tools/wifi-qr", label: "WiFi QR Generator" },
-        { href: "/tools/whatsapp-qr", label: "WhatsApp QR Generator" },
-        { href: "/tools/vcard-qr", label: "vCard Contact QR" },
-        { href: "/tools/url-shortener", label: "Smart URL Shortener" },
-        { href: "/tools/event-qr", label: "Calendar Event QR" },
+        { href: "/tools/wifi-qr", label: pick("WiFi QR Generator", "Generator QR WiFi") },
+        { href: "/tools/whatsapp-qr", label: pick("WhatsApp QR Generator", "Generator QR WhatsApp") },
+        { href: "/tools/vcard-qr", label: pick("vCard Contact QR", "QR Kontak vCard") },
+        { href: "/tools/url-shortener", label: pick("Smart URL Shortener", "Pemendek URL Cerdas") },
+        { href: "/tools/event-qr", label: pick("Calendar Event QR", "QR Jadwal Acara") },
     ];
 
     return (
@@ -237,7 +246,7 @@ export default function HomeClient() {
                                 {t.quickShorten.title}
                             </h2>
                             <span className="rounded-md bg-[var(--brand-tint)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--brand-accent)]">
-                                Free · Live
+                                {pick("Free · Live", "Gratis · Aktif")}
                             </span>
                         </div>
                         <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
@@ -247,7 +256,7 @@ export default function HomeClient() {
                         <form onSubmit={handleQuickShorten} noValidate className="mt-4 space-y-3">
                             <div>
                                 <label htmlFor="home-quick-url" className="sr-only">
-                                    Destination URL
+                                    {pick("Destination URL", "URL Tujuan")}
                                 </label>
                                 <input
                                     id="home-quick-url"
@@ -265,7 +274,7 @@ export default function HomeClient() {
                                     /
                                 </span>
                                 <label htmlFor="home-quick-alias" className="sr-only">
-                                    Custom alias
+                                    {pick("Custom alias", "Alias kustom")}
                                 </label>
                                 <input
                                     id="home-quick-alias"
@@ -303,7 +312,7 @@ export default function HomeClient() {
                         </form>
 
                         {created ? (
-                            <div className="mt-4 rounded-lg border border-[var(--status-good)] bg-[var(--status-good-bg)] p-3">
+                            <div className="animate-fade-slide-in mt-4 rounded-lg border border-[var(--status-good)] bg-[var(--status-good-bg)] p-3">
                                 <div className="flex items-center gap-2">
                                     <a
                                         href={created.shortUrl}
@@ -317,7 +326,7 @@ export default function HomeClient() {
                                     <button
                                         type="button"
                                         onClick={handleCopy}
-                                        className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--ink-primary)]"
+                                        className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)]"
                                     >
                                         {copied ? (
                                             <Check className="h-3.5 w-3.5 text-[var(--status-good)]" aria-hidden="true" />
@@ -327,20 +336,17 @@ export default function HomeClient() {
                                         {copied ? pick("Copied", "Disalin") : pick("Copy", "Salin")}
                                     </button>
                                 </div>
-                                <div className="mt-2 flex items-center justify-between text-xs">
+                                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                                     <Link
                                         href={`/track?code=${encodeURIComponent(created.shortLink)}`}
                                         className="font-semibold text-[var(--brand-accent)] hover:underline"
                                     >
-                                        {pick("View analytics ->", "Lihat analitik ->")}
-                                    </Link>
-                                    <Link href="/shorten" className="text-[var(--ink-secondary)] hover:underline">
-                                        {pick("Add password / routing", "Tambah sandi / routing")}
+                                        {pick("Manage, analytics & password ->", "Kelola, analitik & kata sandi ->")}
                                     </Link>
                                 </div>
                             </div>
                         ) : (
-                            <div className="mt-4 flex items-center justify-between border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--ink-secondary)]">
                                 <span>{pick("Need password gate or iOS/Android routing?", "Butuh sandi atau routing iOS/Android?")}</span>
                                 <Link href="/shorten" className="font-semibold text-[var(--brand-accent)] hover:underline">
                                     {pick("Advanced ->", "Lanjutan ->")}
@@ -381,7 +387,7 @@ export default function HomeClient() {
                             <Link
                                 key={mod.href}
                                 href={mod.href}
-                                className="group flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 transition-colors hover:border-[var(--brand-solid)]"
+                                className="card-hover group flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 hover:border-[var(--brand-solid)]"
                             >
                                 <div>
                                     <div className="flex items-center justify-between gap-2">
@@ -424,7 +430,7 @@ export default function HomeClient() {
                                 <Link
                                     key={item.href}
                                     href={item.href}
-                                    className="inline-flex min-h-10 items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
+                                    className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
                                 >
                                     {item.label}
                                 </Link>

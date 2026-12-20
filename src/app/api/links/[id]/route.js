@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getServerSession } from "@/lib/auth";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
-import { checkRateLimit, getClientIp, hashLinkPassword, verifyTokenHash } from "@/lib/security";
+import {
+    checkRateLimit,
+    getClientIp,
+    hashLinkPassword,
+    isJsonContentType,
+    verifyTokenHash,
+} from "@/lib/security";
 import { isValidShortCodeParam, validateTargetUrl } from "@/lib/url-validation";
 
 const updateLinkSchema = z
@@ -18,12 +24,35 @@ const updateLinkSchema = z
     })
     .strict();
 
-function formatPublicLink(row, isOwner = false) {
-    const { passwordHash, userId: _userId, ...rest } = row;
+function canCallerManage(link, session, editToken) {
+    const isOwner = Boolean(session?.user?.id && link.userId && link.userId === session.user.id);
+    if (link.userId) {
+        // Once claimed/owned by a user account, strictly require owner session (ignore legacy editToken)
+        return { isOwner, canManage: isOwner };
+    }
+    const hasValidToken = Boolean(editToken && link.editTokenHash && verifyTokenHash(editToken, link.editTokenHash));
+    return { isOwner: false, canManage: hasValidToken };
+}
+
+function formatPublicLink(row, { isOwner = false, canManage = false } = {}) {
+    const { passwordHash, userId: _userId, editTokenHash: _editTokenHash, ...rest } = row;
+    const isRestricted = Boolean(
+        passwordHash ||
+            !rest.isActive ||
+            (rest.expiresAt && rest.expiresAt <= new Date()) ||
+            (rest.maxClicks !== null && rest.clicks >= rest.maxClicks),
+    );
+    const destinationRedacted = isRestricted && !canManage;
+
     return {
         ...rest,
+        longLink: destinationRedacted ? null : rest.longLink,
+        iosUrl: destinationRedacted ? null : rest.iosUrl,
+        androidUrl: destinationRedacted ? null : rest.androidUrl,
         hasPassword: Boolean(passwordHash),
+        destinationRedacted,
         isOwner,
+        canManage,
     };
 }
 
@@ -88,6 +117,8 @@ export async function GET(request, context) {
     try {
         const prisma = getPrisma();
         const session = await getServerSession(request.headers);
+        const editToken = request.headers.get("x-edit-token");
+
         const link = await prisma.link.findUnique({
             where: { shortLink: id },
             select: {
@@ -98,6 +129,7 @@ export async function GET(request, context) {
                 androidUrl: true,
                 maxClicks: true,
                 passwordHash: true,
+                editTokenHash: true,
                 clicks: true,
                 qrType: true,
                 label: true,
@@ -116,41 +148,50 @@ export async function GET(request, context) {
             );
         }
 
-        const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-        const recentEvents = await prisma.scanEvent.findMany({
-            where: {
-                linkId: link.id,
-                scannedAt: { gte: thirtyDaysAgo },
-            },
-            select: {
-                scannedAt: true,
-                country: true,
-                deviceType: true,
-                os: true,
-                browser: true,
-                visitorHash: true,
-            },
-            orderBy: { scannedAt: "desc" },
-            take: 5000,
-        });
+        const { isOwner, canManage } = canCallerManage(link, session, editToken);
+        const hideDetailedAnalytics = Boolean(link.passwordHash) && !canManage;
+
+        let recentEvents = [];
+        if (!hideDetailedAnalytics) {
+            const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+            recentEvents = await prisma.scanEvent.findMany({
+                where: {
+                    linkId: link.id,
+                    scannedAt: { gte: thirtyDaysAgo },
+                },
+                select: {
+                    scannedAt: true,
+                    country: true,
+                    deviceType: true,
+                    os: true,
+                    browser: true,
+                    visitorHash: true,
+                },
+                orderBy: { scannedAt: "desc" },
+                take: 2500,
+            });
+        }
 
         const uniqueVisitors = new Set(recentEvents.map((e) => e.visitorHash).filter(Boolean)).size;
-        const isOwner = Boolean(session?.user?.id && link.userId === session.user.id);
 
         return NextResponse.json(
             {
-                link: formatPublicLink(link, isOwner),
+                link: formatPublicLink(link, { isOwner, canManage }),
                 analytics: {
                     totalScans: link.clicks,
-                    scansLast30Days: recentEvents.length,
-                    uniqueScans30Days: uniqueVisitors,
+                    scansLast30Days: hideDetailedAnalytics ? 0 : recentEvents.length,
+                    uniqueScans30Days: hideDetailedAnalytics ? 0 : uniqueVisitors,
                     daily: buildDailySeries(recentEvents, 14),
-                    devices: aggregateCounts(recentEvents, "deviceType"),
-                    browsers: aggregateCounts(recentEvents, "browser"),
-                    countries: aggregateCounts(recentEvents, "country"),
+                    devices: hideDetailedAnalytics ? [] : aggregateCounts(recentEvents, "deviceType"),
+                    browsers: hideDetailedAnalytics ? [] : aggregateCounts(recentEvents, "browser"),
+                    countries: hideDetailedAnalytics ? [] : aggregateCounts(recentEvents, "country"),
+                    analyticsRestricted: hideDetailedAnalytics,
                 },
             },
-            { status: 200 },
+            {
+                status: 200,
+                headers: { "Cache-Control": "private, no-store" },
+            },
         );
     } catch (error) {
         console.error("Error fetching link analytics:", error);
@@ -162,6 +203,13 @@ export async function GET(request, context) {
 }
 
 export async function PATCH(request, context) {
+    if (!isJsonContentType(request.headers)) {
+        return NextResponse.json(
+            { code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type must be application/json." },
+            { status: 415 },
+        );
+    }
+
     const { id } = await context.params;
     if (!isValidShortCodeParam(id)) {
         return NextResponse.json(
@@ -213,6 +261,7 @@ export async function PATCH(request, context) {
         if (rawBody.iosUrl === "") rawBody.iosUrl = null;
         if (rawBody.androidUrl === "") rawBody.androidUrl = null;
         if (rawBody.expiresAt === "") rawBody.expiresAt = null;
+        if (rawBody.label === "") rawBody.label = null;
         if (rawBody.maxClicks === "") rawBody.maxClicks = null;
     }
 
@@ -235,9 +284,8 @@ export async function PATCH(request, context) {
             return NextResponse.json({ code: "NOT_FOUND", message: "Short link not found." }, { status: 404 });
         }
 
-        const isOwner = Boolean(session?.user?.id && existing.userId === session.user.id);
-        const hasValidToken = Boolean(editToken && verifyTokenHash(editToken, existing.editTokenHash));
-        if (!isOwner && !hasValidToken) {
+        const { isOwner, canManage } = canCallerManage(existing, session, editToken);
+        if (!canManage) {
             return NextResponse.json(
                 { code: "FORBIDDEN", message: "Invalid edit token or account permissions." },
                 { status: 403 },
@@ -288,7 +336,7 @@ export async function PATCH(request, context) {
         }
 
         if (parsed.data.password !== undefined) {
-            updateData.passwordHash = parsed.data.password ? hashLinkPassword(parsed.data.password) : null;
+            updateData.passwordHash = parsed.data.password ? await hashLinkPassword(parsed.data.password) : null;
         }
 
         if (parsed.data.label !== undefined) {
@@ -300,7 +348,18 @@ export async function PATCH(request, context) {
         }
 
         if (parsed.data.expiresAt !== undefined) {
-            updateData.expiresAt = parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null;
+            if (parsed.data.expiresAt === null) {
+                updateData.expiresAt = null;
+            } else {
+                const exp = new Date(parsed.data.expiresAt);
+                if (Number.isNaN(exp.getTime()) || exp <= new Date()) {
+                    return NextResponse.json(
+                        { code: "INVALID_EXPIRY", message: "Expiration time must be in the future." },
+                        { status: 422 },
+                    );
+                }
+                updateData.expiresAt = exp;
+            }
         }
 
         const updated = await prisma.link.update({
@@ -314,6 +373,7 @@ export async function PATCH(request, context) {
                 androidUrl: true,
                 maxClicks: true,
                 passwordHash: true,
+                editTokenHash: true,
                 clicks: true,
                 qrType: true,
                 label: true,
@@ -325,7 +385,10 @@ export async function PATCH(request, context) {
             },
         });
 
-        return NextResponse.json(formatPublicLink(updated, isOwner), { status: 200 });
+        return NextResponse.json(formatPublicLink(updated, { isOwner, canManage: true }), {
+            status: 200,
+            headers: { "Cache-Control": "private, no-store" },
+        });
     } catch (error) {
         console.error("Error updating link:", error);
         return NextResponse.json({ code: "INTERNAL_ERROR", message: "Failed to update short link." }, { status: 500 });
@@ -374,9 +437,8 @@ export async function DELETE(request, context) {
             return NextResponse.json({ code: "NOT_FOUND", message: "Short link not found." }, { status: 404 });
         }
 
-        const isOwner = Boolean(session?.user?.id && existing.userId === session.user.id);
-        const hasValidToken = Boolean(editToken && verifyTokenHash(editToken, existing.editTokenHash));
-        if (!isOwner && !hasValidToken) {
+        const { canManage } = canCallerManage(existing, session, editToken);
+        if (!canManage) {
             return NextResponse.json(
                 { code: "FORBIDDEN", message: "Invalid edit token or account permissions." },
                 { status: 403 },

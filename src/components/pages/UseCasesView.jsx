@@ -16,9 +16,9 @@ export default function UseCasesView() {
                 "Cetak PDF table-tent A6 yang tajam untuk menu digital, kartu WiFi tamu offline, dan standee kasir QRIS terverifikasi CRC-16. Ubah link menu musiman kapan saja tanpa cetak ulang.",
             ),
             links: [
-                { href: "/tools/wifi-qr", label: "WiFi QR" },
-                { href: "/qris", label: "QRIS Standee" },
-                { href: "/studio", label: "Menu PDF Standee" },
+                { href: "/tools/wifi-qr", label: pick("WiFi QR", "QR WiFi") },
+                { href: "/qris", label: pick("QRIS Standee", "Standee QRIS") },
+                { href: "/studio", label: pick("Menu PDF Standee", "Standee PDF Menu") },
             ],
         },
         {
@@ -29,9 +29,9 @@ export default function UseCasesView() {
                 "Buat 100 kode kartu peserta sekaligus dalam satu file ZIP, bagikan QR jadwal kalender di slide presentasi, dan kunci link materi VIP dengan kata sandi serta batas klik.",
             ),
             links: [
-                { href: "/bulk", label: "Bulk CSV-to-ZIP" },
-                { href: "/tools/event-qr", label: "Event QR" },
-                { href: "/shorten", label: "Password Gate" },
+                { href: "/bulk", label: pick("Bulk CSV-to-ZIP", "Massal CSV ke ZIP") },
+                { href: "/tools/event-qr", label: pick("Event QR", "QR Acara") },
+                { href: "/shorten", label: pick("Password Gate", "Kunci Kata Sandi") },
             ],
         },
         {
@@ -42,9 +42,9 @@ export default function UseCasesView() {
                 "Susun kampanye UTM lintas kanal dengan Gemini AI, arahkan trafik ponsel otomatis ke App Store atau Google Play, dan ekspor laporan CSV 14 hari untuk presentasi klien.",
             ),
             links: [
-                { href: "/ai", label: "AI Campaign Planner" },
-                { href: "/shorten", label: "OS Smart Routing" },
-                { href: "/track", label: "CSV Analytics" },
+                { href: "/ai", label: pick("AI Campaign Planner", "Perencana Kampanye AI") },
+                { href: "/shorten", label: pick("OS Smart Routing", "Routing Pintar OS") },
+                { href: "/track", label: pick("CSV Analytics", "Analitik CSV") },
             ],
         },
         {
@@ -55,9 +55,9 @@ export default function UseCasesView() {
                 "Cetak lembar stiker A4 isi 12 untuk kemasan yang langsung terhubung ke chat WhatsApp pemesanan, panduan produk, atau kartu nama digital vCard 3.0 tanpa biaya langganan.",
             ),
             links: [
-                { href: "/tools/whatsapp-qr", label: "WhatsApp QR" },
-                { href: "/tools/vcard-qr", label: "vCard QR" },
-                { href: "/studio", label: "A4 Sticker Sheet" },
+                { href: "/tools/whatsapp-qr", label: pick("WhatsApp QR", "QR WhatsApp") },
+                { href: "/tools/vcard-qr", label: pick("vCard QR", "QR Kartu Nama") },
+                { href: "/studio", label: pick("A4 Sticker Sheet", "Lembar Stiker A4") },
             ],
         },
     ];
@@ -85,7 +85,7 @@ export default function UseCasesView() {
                     return (
                         <article
                             key={item.title}
-                            className="flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
+                            className="card-hover flex flex-col justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
                         >
                             <div>
                                 <span className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-[var(--brand-tint)] text-[var(--brand-accent)]">
@@ -101,7 +101,7 @@ export default function UseCasesView() {
                                     <Link
                                         key={lnk.href + lnk.label}
                                         href={lnk.href}
-                                        className="inline-flex min-h-9 items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
+                                        className="inline-flex min-h-11 items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
                                     >
                                         <span>{lnk.label}</span>
                                         <ArrowRight className="h-3 w-3" aria-hidden="true" />

@@ -6,13 +6,18 @@ import {
     isGeminiConfigured,
     runSafeGeminiJson,
 } from "@/lib/gemini";
+import { isJsonContentType } from "@/lib/security";
+import { validateTargetUrl } from "@/lib/url-validation";
 
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+// Keep under Vercel's 4.5 MB JSON body ceiling after base64 overhead (~33%)
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+const MAX_CONTENT_LENGTH = 4_400_000;
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 const extractRequestSchema = z.object({
     kind: z.enum(["vcard", "wifi", "event"]),
     mimeType: z.enum(["image/png", "image/jpeg", "image/webp"]),
-    imageBase64: z.string().min(32).max(6_000_000),
+    imageBase64: z.string().min(32).max(4_300_000),
 });
 
 const vcardOutputSchema = z.object({
@@ -87,11 +92,10 @@ Format start and end as local ISO datetime "YYYY-MM-DDTHH:MM" if a date/time is 
 };
 
 export async function POST(request) {
-    const quota = enforceAiQuota(request.headers, "ai:extract");
-    if (!quota.allowed) {
+    if (!isJsonContentType(request.headers)) {
         return NextResponse.json(
-            { code: "RATE_LIMITED", message: quota.message },
-            { status: 429, headers: { "Retry-After": String(quota.retryAfterSec) } },
+            { code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type must be application/json." },
+            { status: 415 },
         );
     }
 
@@ -103,6 +107,14 @@ export async function POST(request) {
                     "Gemini AI is not yet enabled on this server. Add GEMINI_API_KEY in server environment settings to unlock AI Studio.",
             },
             { status: 503 },
+        );
+    }
+
+    const contentLength = Number(request.headers.get("content-length") || "0");
+    if (contentLength > MAX_CONTENT_LENGTH) {
+        return NextResponse.json(
+            { code: "PAYLOAD_TOO_LARGE", message: "Image payload is too large. Please upload an image under 3 MB." },
+            { status: 413 },
         );
     }
 
@@ -121,15 +133,33 @@ export async function POST(request) {
         );
     }
 
-    const cleanBase64 = parsed.data.imageBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "").trim();
+    const cleanBase64 = parsed.data.imageBase64
+        .replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "")
+        .replace(/\s+/g, "");
+    if (!BASE64_RE.test(cleanBase64)) {
+        return NextResponse.json(
+            { code: "INVALID_IMAGE_FILE", message: "Malformed base64 image data." },
+            { status: 422 },
+        );
+    }
+
     const binary = Buffer.from(cleanBase64, "base64");
     if (!verifyImageMagicBytes(binary, parsed.data.mimeType)) {
         return NextResponse.json(
             {
                 code: "INVALID_IMAGE_FILE",
-                message: "Image failed binary verification or exceeds the 4 MB limit. Upload a valid PNG, JPEG, or WEBP.",
+                message: "Image failed binary verification or exceeds the 3 MB limit. Upload a valid PNG, JPEG, or WEBP.",
             },
             { status: 422 },
+        );
+    }
+
+    // Enforce quota only after payload and server config pass validation
+    const quota = enforceAiQuota(request.headers);
+    if (!quota.allowed) {
+        return NextResponse.json(
+            { code: "RATE_LIMITED", message: quota.message },
+            { status: 429, headers: { "Retry-After": String(quota.retryAfterSec) } },
         );
     }
 
@@ -146,6 +176,12 @@ export async function POST(request) {
 
         const safeData = spec.schema.parse(rawJson);
 
+        // Sanitize AI-extracted vCard website against javascript:/SSRF/newline injection
+        if (parsed.data.kind === "vcard" && safeData.website) {
+            const webCheck = validateTargetUrl(safeData.website, { allowImplicitHttps: true });
+            safeData.website = webCheck.valid ? webCheck.url : "";
+        }
+
         return NextResponse.json(
             {
                 ok: true,
@@ -153,7 +189,7 @@ export async function POST(request) {
                 data: safeData,
                 remainingToday: quota.remainingToday,
             },
-            { status: 200 },
+            { status: 200, headers: { "Cache-Control": "no-store" } },
         );
     } catch (error) {
         console.error("Gemini extract error:", error);

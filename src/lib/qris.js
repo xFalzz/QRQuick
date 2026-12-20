@@ -1,7 +1,13 @@
 /**
  * Pure EMVCo QRIS TLV parser and CRC-16/CCITT-FALSE verifier.
- * Safety invariant: never mutates the merchant's raw EMVCo payload string.
+ * Safety invariants:
+ * - Never mutates the merchant's raw EMVCo payload string.
+ * - Rejects duplicate TLV tags to prevent merchant-name spoofing.
  */
+
+function msg(lang, en, id) {
+    return lang === "id" ? id : en;
+}
 
 export function computeCrc16CcittFalse(input) {
     let crc = 0xffff;
@@ -33,6 +39,7 @@ export function parseEmvTlv(raw) {
         const valStart = idx + 4;
         const valEnd = valStart + len;
         if (valEnd > raw.length) return null;
+        if (tags.has(tag)) return null; // Reject duplicate TLV tags
         tags.set(tag, raw.slice(valStart, valEnd));
         idx = valEnd;
     }
@@ -40,27 +47,41 @@ export function parseEmvTlv(raw) {
     return tags;
 }
 
-export function parseAndVerifyQris(rawInput) {
+export function parseAndVerifyQris(rawInput, lang = "en") {
     if (typeof rawInput !== "string") {
-        return { valid: false, error: "Empty QR payload." };
+        return { valid: false, error: msg(lang, "Empty QR payload.", "Payload QR kosong.") };
     }
 
     const rawPayload = rawInput.trim();
     if (rawPayload.length < 30 || !rawPayload.startsWith("000201")) {
         return {
             valid: false,
-            error: "Not a valid EMVCo QRIS payload (must start with Payload Format Indicator 000201).",
+            error: msg(
+                lang,
+                "Not a valid EMVCo QRIS payload (must start with Payload Format Indicator 000201).",
+                "Bukan payload QRIS EMVCo yang valid (harus diawali indikator format 000201).",
+            ),
         };
     }
 
     const tags = parseEmvTlv(rawPayload);
-    if (!tags) {
-        return { valid: false, error: "Malformed EMVCo TLV structure." };
+    if (!tags || tags.get("00") !== "01") {
+        return {
+            valid: false,
+            error: msg(
+                lang,
+                "Malformed or duplicate-tag EMVCo TLV structure.",
+                "Struktur TLV EMVCo tidak valid atau memiliki tag duplikat.",
+            ),
+        };
     }
 
     const expectedCrc = tags.get("63");
     if (!expectedCrc || expectedCrc.length !== 4 || !rawPayload.endsWith(`6304${expectedCrc}`)) {
-        return { valid: false, error: "Missing or invalid EMVCo CRC-16 field (tag 63)." };
+        return {
+            valid: false,
+            error: msg(lang, "Missing or invalid EMVCo CRC-16 field (tag 63).", "Tag checksum CRC-16 EMVCo (tag 63) tidak ditemukan atau tidak valid."),
+        };
     }
 
     const payloadWithoutCrc = rawPayload.slice(0, -4);
@@ -69,11 +90,14 @@ export function parseAndVerifyQris(rawInput) {
         return {
             valid: false,
             crcValid: false,
-            error: `CRC-16 checksum mismatch (expected ${expectedCrc}, computed ${computedCrc}).`,
+            error: msg(
+                lang,
+                `CRC-16 checksum mismatch (expected ${expectedCrc}, computed ${computedCrc}).`,
+                `Checksum CRC-16 tidak cocok (tertera ${expectedCrc}, hasil hitung ${computedCrc}).`,
+            ),
         };
     }
 
-    // Extract NMID if present inside Merchant Account Information tag 51 (National QRIS)
     let nmid = "";
     const tag51 = tags.get("51");
     if (tag51) {

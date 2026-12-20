@@ -3,12 +3,12 @@
 import { useLang } from "./LanguageProvider";
 
 export default function LanguageToggle() {
-    const { lang, setLang } = useLang();
+    const { lang, setLang, pick } = useLang();
 
     return (
         <div
             role="group"
-            aria-label="Language switcher"
+            aria-label={pick("Language switcher", "Pengalih bahasa")}
             className="inline-flex h-11 items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-1"
         >
             {[

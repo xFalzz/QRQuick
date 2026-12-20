@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Archive, CheckCircle2, FileSpreadsheet, RefreshCw, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Archive, CheckCircle2, FileSpreadsheet, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useLang } from "@/components/LanguageProvider";
 import { getContrastRatio } from "@/lib/qr-scannability";
+import { escapeCsvCell, triggerBlobDownload } from "@/lib/utils";
 
 const MAX_ROWS = 100;
 
@@ -13,44 +14,103 @@ table-03,https://example.com/menu?table=3
 table-04,https://example.com/menu?table=4
 wifi-lobby,WIFI:T:WPA;S:HotelLobby;P:Welcome2026;;`;
 
+function parseCsvLine(line) {
+    const fields = [];
+    let current = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (inQuotes) {
+            if (ch === '"') {
+                if (line[i + 1] === '"') {
+                    current += '"';
+                    i += 1;
+                } else {
+                    inQuotes = false;
+                }
+            } else {
+                current += ch;
+            }
+        } else if (ch === '"') {
+            inQuotes = true;
+        } else if (ch === ",") {
+            fields.push(current.trim());
+            current = "";
+        } else {
+            current += ch;
+        }
+    }
+
+    fields.push(current.trim());
+    return fields;
+}
+
 function parseBulkLines(rawText) {
-    const lines = String(rawText || "")
+    const cleaned = String(rawText || "").replace(/^\uFEFF/, "");
+    const lines = cleaned
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter(Boolean);
 
     const rows = [];
-    for (let i = 0; i < lines.length && rows.length < MAX_ROWS; i += 1) {
+    const usedNames = new Map();
+    let truncatedCount = 0;
+
+    for (let i = 0; i < lines.length; i += 1) {
         const line = lines[i];
-        // Skip common CSV header row
-        if (i === 0 && /^(label|name|filename|title)\s*,\s*(url|value|data|content)/i.test(line)) {
+        const cols = parseCsvLine(line);
+
+        // Skip common CSV header row after unquoting
+        if (
+            i === 0 &&
+            cols.length >= 2 &&
+            /^(label|name|filename|title)$/i.test(cols[0]) &&
+            /^(url|value|data|content|link|payload)$/i.test(cols[1])
+        ) {
             continue;
         }
-        const commaIdx = line.indexOf(",");
+
         let label = "";
         let value = "";
-        if (commaIdx > 0 && !line.startsWith("http://") && !line.startsWith("https://") && !line.startsWith("WIFI:")) {
-            label = line.slice(0, commaIdx).replace(/^"|"$/g, "").trim();
-            value = line.slice(commaIdx + 1).replace(/^"|"$/g, "").trim();
+        const firstCol = cols[0] || "";
+        const isPayloadFirst = /^(https?:\/\/|WIFI:|mailto:|tel:|sms:|BEGIN:VCARD|BEGIN:VEVENT)/i.test(firstCol);
+
+        if (cols.length >= 2 && firstCol && !isPayloadFirst) {
+            label = firstCol;
+            value = cols.slice(1).join(",").trim();
         } else {
             label = `qr-${String(rows.length + 1).padStart(3, "0")}`;
-            value = line.replace(/^"|"$/g, "").trim();
+            value = cols.length === 1 ? firstCol : cols.join(",").trim();
         }
+
         if (!value) continue;
-        const safeFileName =
+
+        if (rows.length >= MAX_ROWS) {
+            truncatedCount += 1;
+            continue;
+        }
+
+        const baseName =
             label
                 .toLowerCase()
                 .replace(/[^a-z0-9-_]+/g, "-")
-                .replace(/^-|-$/g, "")
-                .slice(0, 48) || `qr-${rows.length + 1}`;
+                .replace(/^-+|-+$/g, "")
+                .slice(0, 44) || `qr-${String(rows.length + 1).padStart(3, "0")}`;
+
+        const seenCount = usedNames.get(baseName) || 0;
+        usedNames.set(baseName, seenCount + 1);
+        const uniqueFileName = seenCount > 0 ? `${baseName}-${seenCount + 1}` : baseName;
+
         rows.push({
             index: rows.length + 1,
             label,
-            fileName: safeFileName,
+            fileName: uniqueFileName,
             value,
         });
     }
-    return rows;
+
+    return { rows, truncatedCount };
 }
 
 export default function BulkQrWorkspace() {
@@ -67,12 +127,13 @@ export default function BulkQrWorkspace() {
     const [statusMessage, setStatusMessage] = useState(null);
     const [error, setError] = useState(null);
 
-    const rows = useMemo(() => parseBulkLines(rawText), [rawText]);
+    const { rows, truncatedCount } = useMemo(() => parseBulkLines(rawText), [rawText]);
     const contrast = useMemo(() => getContrastRatio(dotsColor, bgColor), [dotsColor, bgColor]);
 
     const handleCsvUpload = async (file) => {
         if (!file) return;
         setError(null);
+        setStatusMessage(null);
         if (file.size > 512 * 1024) {
             setError(pick("CSV file must be 512 KB or smaller.", "Ukuran file CSV maksimal 512 KB."));
             return;
@@ -103,14 +164,10 @@ export default function BulkQrWorkspace() {
 
             const zip = new JSZip();
             const manifestLines = ["index,filename,label,value"];
-            const usedNames = new Map();
 
             for (let i = 0; i < rows.length; i += 1) {
                 const row = rows[i];
-                const seenCount = usedNames.get(row.fileName) || 0;
-                usedNames.set(row.fileName, seenCount + 1);
-                const uniqueBase = seenCount > 0 ? `${row.fileName}-${seenCount + 1}` : row.fileName;
-                const fullName = `${uniqueBase}.${format}`;
+                const fullName = `${row.fileName}.${format}`;
 
                 const qr = new QRCodeStyling({
                     width: size,
@@ -130,22 +187,14 @@ export default function BulkQrWorkspace() {
                     zip.file(fullName, blob);
                 }
 
-                const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
-                manifestLines.push([row.index, fullName, row.label, row.value].map(esc).join(","));
+                manifestLines.push([row.index, fullName, row.label, row.value].map(escapeCsvCell).join(","));
                 setProgress({ current: i + 1, total: rows.length });
             }
 
             zip.file("manifest.csv", manifestLines.join("\n"));
             const zipBlob = await zip.generateAsync({ type: "blob" });
 
-            const url = URL.createObjectURL(zipBlob);
-            const anchor = document.createElement("a");
-            anchor.href = url;
-            anchor.download = `qrquick-bulk-${rows.length}-codes.zip`;
-            document.body.appendChild(anchor);
-            anchor.click();
-            anchor.remove();
-            URL.revokeObjectURL(url);
+            triggerBlobDownload(zipBlob, `qrquick-bulk-${rows.length}-codes.zip`);
 
             setStatusMessage(
                 pick(
@@ -155,14 +204,19 @@ export default function BulkQrWorkspace() {
             );
         } catch (err) {
             console.error("Bulk ZIP export error:", err);
-            setError(pick("Failed to build ZIP archive. Try reducing batch size or resolution.", "Gagal membuat arsip ZIP."));
+            setError(
+                pick(
+                    "Failed to build ZIP archive. Try reducing batch size or resolution.",
+                    "Gagal membuat arsip ZIP. Coba kurangi jumlah baris atau resolusi.",
+                ),
+            );
         } finally {
             setIsExporting(false);
         }
     };
 
     return (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
             {/* Left Input + Parsed Preview */}
             <div className="space-y-6">
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
@@ -173,8 +227,8 @@ export default function BulkQrWorkspace() {
                             </h2>
                             <p className="text-xs text-[var(--ink-secondary)]">
                                 {pick(
-                                    "Format: label,url (or one URL/text per line). Up to 100 static QR codes per ZIP, processed 100% locally in your browser.",
-                                    "Format: label,url (atau satu URL/teks per baris). Hingga 100 QR statis per ZIP, diproses 100% lokal di browser Anda.",
+                                    "Format: label,url (supports quoted CSV values, or one URL/text per line). Up to 100 static QR codes per ZIP, processed 100% locally in your browser.",
+                                    "Format: label,url (mendukung nilai CSV bertanda kutip, atau satu URL/teks per baris). Hingga 100 QR statis per ZIP, diproses 100% lokal di browser Anda.",
                                 )}
                             </p>
                         </div>
@@ -182,7 +236,7 @@ export default function BulkQrWorkspace() {
                         <div className="flex items-center gap-2">
                             <label
                                 htmlFor="bulk-csv-file"
-                                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] focus-within:ring-2 focus-within:ring-[var(--brand-accent)] focus-within:ring-offset-2"
                             >
                                 <Upload className="h-4 w-4" aria-hidden="true" />
                                 {pick("Upload CSV", "Unggah CSV")}
@@ -200,7 +254,7 @@ export default function BulkQrWorkspace() {
                             <button
                                 type="button"
                                 onClick={() => setRawText("")}
-                                aria-label="Clear rows"
+                                aria-label={pick("Clear all rows", "Bersihkan semua baris")}
                                 className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--status-danger)]"
                             >
                                 <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -210,7 +264,7 @@ export default function BulkQrWorkspace() {
 
                     <div className="mt-4">
                         <label htmlFor="bulk-textarea" className="sr-only">
-                            CSV or newline-separated QR values
+                            {pick("CSV or newline-separated QR values", "Daftar CSV atau baris data QR")}
                         </label>
                         <textarea
                             id="bulk-textarea"
@@ -221,6 +275,21 @@ export default function BulkQrWorkspace() {
                             onChange={(e) => setRawText(e.target.value)}
                         />
                     </div>
+
+                    {truncatedCount > 0 ? (
+                        <div
+                            role="status"
+                            className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--status-warn)] bg-[var(--status-warn-bg)] px-3 py-2 text-xs font-medium text-[var(--status-warn)]"
+                        >
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>
+                                {pick(
+                                    `${truncatedCount} extra row(s) exceed the ${MAX_ROWS}-row browser ZIP limit and were omitted. Split larger batches into separate exports.`,
+                                    `${truncatedCount} baris tambahan melebihi batas ${MAX_ROWS} baris per ZIP browser dan dilewati. Pisahkan batch besar menjadi beberapa ekspor.`,
+                                )}
+                            </span>
+                        </div>
+                    ) : null}
                 </div>
 
                 {/* Live Parsed Table */}
@@ -330,10 +399,10 @@ export default function BulkQrWorkspace() {
                             value={dotType}
                             onChange={(e) => setDotType(e.target.value)}
                         >
-                            <option value="square">Square (Classic Print)</option>
-                            <option value="rounded">Rounded</option>
-                            <option value="dots">Dots</option>
-                            <option value="classy-rounded">Classy Rounded</option>
+                            <option value="square">{pick("Square (Classic Print)", "Kotak (Cetak Klasik)")}</option>
+                            <option value="rounded">{pick("Rounded", "Membulat")}</option>
+                            <option value="dots">{pick("Dots", "Titik")}</option>
+                            <option value="classy-rounded">{pick("Classy Rounded", "Klasik Membulat")}</option>
                         </select>
                     </div>
 
@@ -349,7 +418,7 @@ export default function BulkQrWorkspace() {
                                 onChange={(e) => setFormat(e.target.value)}
                             >
                                 <option value="png">PNG</option>
-                                <option value="svg">SVG Vector</option>
+                                <option value="svg">{pick("SVG Vector", "Vektor SVG")}</option>
                             </select>
                         </div>
                         <div className="space-y-1">

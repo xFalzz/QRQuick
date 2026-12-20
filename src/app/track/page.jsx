@@ -10,5 +10,5 @@ export const metadata = {
 export default async function TrackPage({ searchParams }) {
     const params = await searchParams;
     const code = typeof params?.code === "string" ? params.code : "";
-    return <TrackPageClient initialCode={code} />;
+    return <TrackPageClient key={code || "default"} initialCode={code} />;
 }

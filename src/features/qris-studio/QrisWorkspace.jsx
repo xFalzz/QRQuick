@@ -13,40 +13,58 @@ import {
 import { useLang } from "@/components/LanguageProvider";
 import { buildSampleDemoQris, parseAndVerifyQris } from "@/lib/qris";
 import { exportStandeePdf } from "@/lib/pdf-export";
+import { triggerBlobDownload } from "@/lib/utils";
 
 const ACCENT_PRESETS = [
-    { label: "Optical Cobalt", value: "#1D4ED8" },
-    { label: "Ink Black", value: "#141413" },
-    { label: "Emerald Cafe", value: "#047857" },
-    { label: "Crimson Retail", value: "#B91C1C" },
-    { label: "Warm Espresso", value: "#78350F" },
+    { label: "Optical Cobalt", labelId: "Biru Kobalt", value: "#1D4ED8" },
+    { label: "Ink Black", labelId: "Hitam Tinta", value: "#141413" },
+    { label: "Emerald Cafe", labelId: "Zamrud Kafe", value: "#047857" },
+    { label: "Crimson Retail", labelId: "Merah Ritel", value: "#B91C1C" },
+    { label: "Warm Espresso", labelId: "Cokelat Espresso", value: "#78350F" },
 ];
 
 export default function QrisWorkspace() {
-    const { pick } = useLang();
+    const { lang, pick } = useLang();
 
     const [verified, setVerified] = useState(null);
     const [isDemo, setIsDemo] = useState(false);
     const [error, setError] = useState(null);
     const [accentColor, setAccentColor] = useState("#1D4ED8");
     const [customTitle, setCustomTitle] = useState("");
-    const [tagline, setTagline] = useState("Scan with any QRIS banking or e-wallet app");
+    const [customTagline, setCustomTagline] = useState("");
+    const [taglineTouched, setTaglineTouched] = useState(false);
     const [paperSize, setPaperSize] = useState("a6");
-    const [roundTripState, setRoundTripState] = useState({ verified: false, message: "" });
+    const [roundTripState, setRoundTripState] = useState({ status: "idle", verified: false });
     const [isExporting, setIsExporting] = useState(false);
 
     const qrMountRef = useRef(null);
-    const qrDataUrlRef = useRef("");
+    const qrDataUrlRef = useRef({ payload: "", dataUrl: "" });
+
+    const defaultTagline = pick(
+        "Scan with any QRIS banking or e-wallet app",
+        "Pindai dengan aplikasi bank atau e-wallet QRIS mana pun",
+    );
+    const activeTagline = taglineTouched ? customTagline : defaultTagline;
+
+    const clearVerifiedState = () => {
+        qrDataUrlRef.current = { payload: "", dataUrl: "" };
+        setVerified(null);
+        setIsDemo(false);
+        setRoundTripState({ status: "idle", verified: false });
+    };
 
     const loadRawPayload = (rawString, demoFlag = false) => {
-        const parsed = parseAndVerifyQris(rawString);
+        // Invalidate any previously exported PNG immediately so stale QRIS payloads can never be exported
+        qrDataUrlRef.current = { payload: "", dataUrl: "" };
+
+        const parsed = parseAndVerifyQris(rawString, lang);
         if (!parsed.valid) {
-            setVerified(null);
-            setRoundTripState({ verified: false, message: "" });
+            clearVerifiedState();
             setError(parsed.error);
             return;
         }
         setError(null);
+        setRoundTripState({ status: "verifying", verified: false });
         setVerified(parsed);
         setIsDemo(demoFlag);
         setCustomTitle(parsed.merchantName || "MERCHANT");
@@ -56,10 +74,17 @@ export default function QrisWorkspace() {
         if (!file) return;
         setError(null);
         if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-            setError(pick("Upload a PNG, JPG, or WEBP image of your official QRIS.", "Unggah gambar QRIS resmi berformat PNG, JPG, atau WEBP."));
+            clearVerifiedState();
+            setError(
+                pick(
+                    "Upload a PNG, JPG, or WEBP image of your official QRIS.",
+                    "Unggah gambar QRIS resmi berformat PNG, JPG, atau WEBP.",
+                ),
+            );
             return;
         }
         if (file.size > 6 * 1024 * 1024) {
+            clearVerifiedState();
             setError(pick("Image file must be 6 MB or smaller.", "Ukuran file gambar maksimal 6 MB."));
             return;
         }
@@ -84,6 +109,7 @@ export default function QrisWorkspace() {
             const imgData = ctx.getImageData(0, 0, w, h);
             const decoded = jsQR(imgData.data, imgData.width, imgData.height);
             if (!decoded?.data) {
+                clearVerifiedState();
                 setError(
                     pick(
                         "Could not read a QR code from this image. Upload a sharper, uncropped QRIS screenshot.",
@@ -94,6 +120,7 @@ export default function QrisWorkspace() {
             }
             loadRawPayload(decoded.data, false);
         } catch {
+            clearVerifiedState();
             setError(pick("Failed to decode the uploaded image.", "Gagal membaca file gambar yang diunggah."));
         }
     };
@@ -102,17 +129,18 @@ export default function QrisWorkspace() {
     useEffect(() => {
         if (!verified?.rawPayload || !qrMountRef.current) return;
         let cancelled = false;
+        const targetPayload = verified.rawPayload;
 
-        Promise.all([import("qr-code-styling"), import("jsqr")]).then(
-            async ([{ default: QRCodeStyling }, { default: jsQR }]) => {
+        Promise.all([import("qr-code-styling"), import("jsqr")])
+            .then(async ([{ default: QRCodeStyling }, { default: jsQR }]) => {
                 if (cancelled || !qrMountRef.current) return;
 
-                // Keep strict monochrome high-contrast square/rounded modules for banking-app compatibility
+                // Keep strict monochrome high-contrast square modules for banking-app compatibility
                 const instance = new QRCodeStyling({
                     width: 240,
                     height: 240,
                     type: "canvas",
-                    data: verified.rawPayload,
+                    data: targetPayload,
                     margin: 10,
                     qrOptions: { errorCorrectionLevel: "Q" },
                     dotsOptions: { color: "#141413", type: "square" },
@@ -129,7 +157,7 @@ export default function QrisWorkspace() {
                     width: 1024,
                     height: 1024,
                     type: "canvas",
-                    data: verified.rawPayload,
+                    data: targetPayload,
                     margin: 44,
                     qrOptions: { errorCorrectionLevel: "Q" },
                     dotsOptions: { color: "#141413", type: "square" },
@@ -139,7 +167,12 @@ export default function QrisWorkspace() {
                 });
 
                 const blob = await hiRes.getRawData("png");
-                if (cancelled || !blob) return;
+                if (cancelled) return;
+                if (!blob) {
+                    qrDataUrlRef.current = { payload: "", dataUrl: "" };
+                    setRoundTripState({ status: "error", verified: false });
+                    return;
+                }
 
                 const bitmap = await createImageBitmap(blob);
                 const c = document.createElement("canvas");
@@ -155,21 +188,19 @@ export default function QrisWorkspace() {
                 const check = jsQR(imgData.data, imgData.width, imgData.height);
 
                 if (cancelled) return;
-                if (check && check.data === verified.rawPayload) {
-                    qrDataUrlRef.current = c.toDataURL("image/png");
-                    setRoundTripState({
-                        verified: true,
-                        message: "Byte-for-byte round-trip verified against original EMVCo payload.",
-                    });
+                if (check && check.data === targetPayload) {
+                    qrDataUrlRef.current = { payload: targetPayload, dataUrl: c.toDataURL("image/png") };
+                    setRoundTripState({ status: "verified", verified: true });
                 } else {
-                    qrDataUrlRef.current = "";
-                    setRoundTripState({
-                        verified: false,
-                        message: "Round-trip decoder mismatch! Export blocked for payment safety.",
-                    });
+                    qrDataUrlRef.current = { payload: "", dataUrl: "" };
+                    setRoundTripState({ status: "mismatch", verified: false });
                 }
-            },
-        );
+            })
+            .catch(() => {
+                if (cancelled) return;
+                qrDataUrlRef.current = { payload: "", dataUrl: "" };
+                setRoundTripState({ status: "error", verified: false });
+            });
 
         return () => {
             cancelled = true;
@@ -177,33 +208,56 @@ export default function QrisWorkspace() {
     }, [verified]);
 
     const handleExportStandeePdf = async () => {
-        if (!verified || !roundTripState.verified || !qrDataUrlRef.current) return;
+        if (
+            !verified ||
+            !roundTripState.verified ||
+            !qrDataUrlRef.current.dataUrl ||
+            qrDataUrlRef.current.payload !== verified.rawPayload
+        ) {
+            return;
+        }
+        setError(null);
         setIsExporting(true);
         try {
             const subParts = [verified.nmid ? `NMID: ${verified.nmid}` : "", verified.merchantCity].filter(Boolean);
             await exportStandeePdf({
-                qrDataUrl: qrDataUrlRef.current,
+                qrDataUrl: qrDataUrlRef.current.dataUrl,
                 title: (customTitle || verified.merchantName || "QRIS").toUpperCase(),
                 subtitle: subParts.join(" · "),
-                footerNote: `${tagline} · CRC-16 ${verified.crc}`,
+                footerNote: `${activeTagline} · CRC-16 ${verified.crc}`,
                 accentColor,
                 paperSize,
                 fileName: `qris-standee-${paperSize}-${Date.now()}.pdf`,
             });
+        } catch {
+            setError(
+                pick(
+                    "Could not generate the standee PDF. Please try again.",
+                    "Gagal membuat PDF standee. Silakan coba lagi.",
+                ),
+            );
         } finally {
             setIsExporting(false);
         }
     };
 
     const handleExportCardPng = async () => {
-        if (!verified || !roundTripState.verified || !qrDataUrlRef.current) return;
+        if (
+            !verified ||
+            !roundTripState.verified ||
+            !qrDataUrlRef.current.dataUrl ||
+            qrDataUrlRef.current.payload !== verified.rawPayload
+        ) {
+            return;
+        }
+        setError(null);
         setIsExporting(true);
         try {
             const img = new Image();
             await new Promise((resolve, reject) => {
                 img.onload = resolve;
                 img.onerror = reject;
-                img.src = qrDataUrlRef.current;
+                img.src = qrDataUrlRef.current.dataUrl;
             });
 
             const w = 1400;
@@ -248,29 +302,49 @@ export default function QrisWorkspace() {
             // Footer
             ctx.fillStyle = "#141413";
             ctx.font = "600 32px system-ui, sans-serif";
-            ctx.fillText(tagline.slice(0, 56), w / 2, 1550);
+            ctx.fillText(activeTagline.slice(0, 56), w / 2, 1550);
 
             ctx.fillStyle = "#52524C";
             ctx.font = "500 24px ui-monospace, monospace";
             ctx.fillText(`EMVCo CRC-16 Verified: ${verified.crc} · Original Payload Preserved`, w / 2, 1620);
 
             const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-            if (!blob) return;
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = `qris-standee-card-${Date.now()}.png`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            URL.revokeObjectURL(url);
+            if (!blob) {
+                throw new Error("Canvas export failed");
+            }
+            triggerBlobDownload(blob, `qris-standee-card-${Date.now()}.png`);
+        } catch {
+            setError(
+                pick(
+                    "Could not export high-resolution PNG card. Please try again.",
+                    "Gagal mengekspor kartu PNG resolusi tinggi. Silakan coba lagi.",
+                ),
+            );
         } finally {
             setIsExporting(false);
         }
     };
 
+    const roundTripMessage =
+        roundTripState.status === "verified"
+            ? pick(
+                  "Byte-for-byte round-trip verified against original EMVCo payload.",
+                  "Verifikasi byte-per-byte cocok 100% dengan payload EMVCo asli.",
+              )
+            : roundTripState.status === "verifying"
+              ? pick("Verifying byte-for-byte round-trip payload...", "Memverifikasi kesesuaian payload byte-per-byte...")
+              : roundTripState.status === "mismatch"
+                ? pick(
+                      "Round-trip decoder mismatch! Export blocked for payment safety.",
+                      "Hasil pembacaan ulang tidak cocok! Ekspor diblokir demi keamanan pembayaran.",
+                  )
+                : pick(
+                      "Could not verify the rendered QRIS image. Export blocked for payment safety.",
+                      "Gagal memverifikasi ulang gambar QRIS. Ekspor diblokir demi keamanan pembayaran.",
+                  );
+
     return (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_390px]">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_390px]">
             {/* Left Upload + Verification + Card Styling */}
             <div className="space-y-6">
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
@@ -287,7 +361,7 @@ export default function QrisWorkspace() {
                     <div className="mt-4 flex flex-wrap items-center gap-3">
                         <label
                             htmlFor="qris-upload-input"
-                            className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-5 text-sm font-semibold text-white hover:bg-[var(--brand-solid-hover)]"
+                            className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-5 text-sm font-semibold text-white hover:bg-[var(--brand-solid-hover)] focus-within:ring-2 focus-within:ring-[var(--brand-accent)] focus-within:ring-offset-2"
                         >
                             <Upload className="h-4 w-4" aria-hidden="true" />
                             {pick("Upload QRIS Image (PNG/JPG)", "Unggah Gambar QRIS (PNG/JPG)")}
@@ -327,7 +401,7 @@ export default function QrisWorkspace() {
                                     <ShieldCheck className="h-5 w-5" aria-hidden="true" />
                                     {pick("EMVCo CRC-16/CCITT-FALSE Verified", "EMVCo CRC-16/CCITT-FALSE Terverifikasi")}
                                 </span>
-                                <span className="rounded bg-white/80 px-2 py-0.5 font-mono text-xs font-bold text-[#047857]">
+                                <span className="rounded border border-[var(--status-good)]/30 bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--status-good)]">
                                     CRC: {verified.crc}
                                 </span>
                             </div>
@@ -390,8 +464,8 @@ export default function QrisWorkspace() {
                                     value={paperSize}
                                     onChange={(e) => setPaperSize(e.target.value)}
                                 >
-                                    <option value="a6">A6 Tent Card (105 x 148 mm)</option>
-                                    <option value="a5">A5 Counter Standee (148 x 210 mm)</option>
+                                    <option value="a6">{pick("A6 Tent Card (105 x 148 mm)", "Kartu Meja A6 (105 x 148 mm)")}</option>
+                                    <option value="a5">{pick("A5 Counter Standee (148 x 210 mm)", "Standee Kasir A5 (148 x 210 mm)")}</option>
                                 </select>
                             </div>
                         </div>
@@ -404,8 +478,11 @@ export default function QrisWorkspace() {
                                 id="qris-tagline"
                                 type="text"
                                 className="qr-input"
-                                value={tagline}
-                                onChange={(e) => setTagline(e.target.value)}
+                                value={activeTagline}
+                                onChange={(e) => {
+                                    setTaglineTouched(true);
+                                    setCustomTagline(e.target.value);
+                                }}
                             />
                         </div>
 
@@ -420,7 +497,7 @@ export default function QrisWorkspace() {
                                         type="button"
                                         aria-pressed={accentColor === preset.value}
                                         onClick={() => setAccentColor(preset.value)}
-                                        className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-xs font-semibold ${
+                                        className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-semibold ${
                                             accentColor === preset.value
                                                 ? "border-[var(--brand-solid)] bg-[var(--brand-tint)] text-[var(--brand-accent)]"
                                                 : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--ink-primary)]"
@@ -430,7 +507,7 @@ export default function QrisWorkspace() {
                                             className="h-3.5 w-3.5 rounded-full border border-black/20"
                                             style={{ backgroundColor: preset.value }}
                                         />
-                                        {preset.label}
+                                        {pick(preset.label, preset.labelId)}
                                     </button>
                                 ))}
                             </div>
@@ -441,86 +518,96 @@ export default function QrisWorkspace() {
 
             {/* Right Standee Live Proof */}
             <aside className="proof-frame h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 lg:sticky lg:top-20">
-                <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
-                    {pick("Standee Print Proof", "Pratinjau Cetak Standee")}
-                </h2>
+                <div className="lg:max-h-[calc(100dvh-7.5rem)] lg:overflow-y-auto lg:pr-1">
+                    <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
+                        {pick("Standee Print Proof", "Pratinjau Cetak Standee")}
+                    </h2>
 
-                <div className="qr-paper-mat mt-4 overflow-hidden rounded-xl border p-4">
-                    <div
-                        className="rounded-lg px-4 py-3 text-center text-white"
-                        style={{ backgroundColor: accentColor }}
-                    >
-                        <p className="font-mono text-[10px] font-semibold tracking-widest uppercase opacity-90">
-                            QRIS · SATU QR UNTUK SEMUA
-                        </p>
-                        <p className="mt-0.5 truncate text-base font-extrabold tracking-tight uppercase">
-                            {customTitle || verified?.merchantName || "YOUR MERCHANT"}
-                        </p>
+                    <div className="qr-paper-mat mt-4 overflow-hidden rounded-xl border p-4">
+                        <div
+                            className="rounded-lg px-4 py-3 text-center text-white"
+                            style={{ backgroundColor: accentColor }}
+                        >
+                            <p className="font-mono text-[10px] font-semibold tracking-widest uppercase opacity-90">
+                                QRIS · SATU QR UNTUK SEMUA
+                            </p>
+                            <p className="mt-0.5 truncate text-base font-extrabold tracking-tight uppercase">
+                                {customTitle || verified?.merchantName || pick("YOUR MERCHANT", "NAMA MERCHANT")}
+                            </p>
+                        </div>
+
+                        {verified ? (
+                            <p className="mt-2.5 text-center font-mono text-[11px] text-[#52524C]">
+                                {[verified.nmid ? `NMID: ${verified.nmid}` : "", verified.merchantCity].filter(Boolean).join(" · ")}
+                            </p>
+                        ) : null}
+
+                        <div className="my-3 flex min-h-[240px] items-center justify-center">
+                            {verified ? (
+                                <div
+                                    ref={qrMountRef}
+                                    className="flex w-full max-w-[240px] items-center justify-center [&_canvas]:h-auto [&_canvas]:max-w-full"
+                                />
+                            ) : (
+                                <p className="max-w-xs text-center text-xs text-[#52524C]">
+                                    {pick(
+                                        "Upload your merchant QRIS or click 'Try Sample Demo QRIS' to preview the verified standee.",
+                                        "Unggah QRIS merchant Anda atau klik 'Coba Contoh Demo QRIS' untuk melihat pratinjau standee terverifikasi.",
+                                    )}
+                                </p>
+                            )}
+                        </div>
+
+                        <p className="text-center text-xs font-medium text-[#141413]">{activeTagline}</p>
                     </div>
 
+                    {/* Mandatory Byte-for-Byte Round-Trip Indicator */}
                     {verified ? (
-                        <p className="mt-2.5 text-center font-mono text-[11px] text-[#52524C]">
-                            {[verified.nmid ? `NMID: ${verified.nmid}` : "", verified.merchantCity].filter(Boolean).join(" · ")}
-                        </p>
+                        <div
+                            role="status"
+                            className={`mt-4 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs font-medium ${
+                                roundTripState.status === "verified"
+                                    ? "border-[var(--status-good)] bg-[var(--status-good-bg)] text-[var(--status-good)]"
+                                    : roundTripState.status === "verifying"
+                                      ? "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)]"
+                                      : "border-[var(--status-danger)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
+                            }`}
+                        >
+                            {roundTripState.status === "verified" ? (
+                                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            ) : roundTripState.status === "verifying" ? (
+                                <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                            ) : (
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{roundTripMessage}</span>
+                        </div>
                     ) : null}
 
-                    <div className="my-3 flex min-h-[240px] items-center justify-center">
-                        {verified ? (
-                            <div ref={qrMountRef} className="flex items-center justify-center" />
-                        ) : (
-                            <p className="max-w-xs text-center text-xs text-[#52524C]">
-                                {pick(
-                                    "Upload your merchant QRIS or click 'Try Sample Demo QRIS' to preview the verified standee.",
-                                    "Unggah QRIS merchant Anda atau klik 'Coba Contoh Demo QRIS' untuk melihat pratinjau standee terverifikasi.",
-                                )}
-                            </p>
-                        )}
+                    <div className="mt-4 space-y-2">
+                        <button
+                            type="button"
+                            disabled={!verified || !roundTripState.verified || isExporting}
+                            onClick={handleExportStandeePdf}
+                            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-sm font-semibold text-white hover:bg-[var(--brand-solid-hover)] disabled:opacity-45"
+                        >
+                            {isExporting ? (
+                                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            ) : (
+                                <FileText className="h-4 w-4" aria-hidden="true" />
+                            )}
+                            {pick(`Download Standee PDF (${paperSize.toUpperCase()})`, `Unduh Standee PDF (${paperSize.toUpperCase()})`)}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={!verified || !roundTripState.verified || isExporting}
+                            onClick={handleExportCardPng}
+                            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                        >
+                            <Download className="h-4 w-4" aria-hidden="true" />
+                            {pick("Download High-Res Card PNG", "Unduh Kartu PNG Resolusi Tinggi")}
+                        </button>
                     </div>
-
-                    <p className="text-center text-xs font-medium text-[#141413]">{tagline}</p>
-                </div>
-
-                {/* Mandatory Byte-for-Byte Round-Trip Indicator */}
-                {verified ? (
-                    <div
-                        className={`mt-4 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs font-medium ${
-                            roundTripState.verified
-                                ? "border-[var(--status-good)] bg-[var(--status-good-bg)] text-[var(--status-good)]"
-                                : "border-[var(--status-danger)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
-                        }`}
-                    >
-                        {roundTripState.verified ? (
-                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                        ) : (
-                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                        )}
-                        <span>{roundTripState.message || "Verifying round-trip payload..."}</span>
-                    </div>
-                ) : null}
-
-                <div className="mt-4 space-y-2">
-                    <button
-                        type="button"
-                        disabled={!verified || !roundTripState.verified || isExporting}
-                        onClick={handleExportStandeePdf}
-                        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-sm font-semibold text-white hover:bg-[var(--brand-solid-hover)] disabled:opacity-45"
-                    >
-                        {isExporting ? (
-                            <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        ) : (
-                            <FileText className="h-4 w-4" aria-hidden="true" />
-                        )}
-                        {pick(`Download Standee PDF (${paperSize.toUpperCase()})`, `Unduh Standee PDF (${paperSize.toUpperCase()})`)}
-                    </button>
-                    <button
-                        type="button"
-                        disabled={!verified || !roundTripState.verified || isExporting}
-                        onClick={handleExportCardPng}
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
-                    >
-                        <Download className="h-4 w-4" aria-hidden="true" />
-                        {pick("Download High-Res Card PNG", "Unduh Kartu PNG Resolusi Tinggi")}
-                    </button>
                 </div>
             </aside>
         </div>

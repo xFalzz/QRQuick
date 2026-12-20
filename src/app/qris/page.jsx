@@ -1,3 +1,4 @@
+import PageHeader from "@/components/PageHeader";
 import QrisWorkspace from "@/features/qris-studio/QrisWorkspace";
 
 export const metadata = {
@@ -10,17 +11,16 @@ export const metadata = {
 export default function QrisPage() {
     return (
         <div className="mx-auto max-w-6xl px-4 pb-14 pt-8 sm:px-6">
-            <div className="mb-8">
-                <span className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--status-good)]">
-                    EMVCo CRC-16 Verified · 100% Client-Side Privacy
-                </span>
-                <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-5xl">
-                    QRIS Cashier Standee Maker
-                </h1>
-                <p className="mt-1.5 max-w-2xl text-base text-[var(--ink-secondary)]">
-                    Format an official merchant QRIS into a print-ready A6 or A5 standee card. Your exact EMVCo payment string is verified with CRC-16 and round-trip decoded before export is unlocked.
-                </p>
-            </div>
+            <PageHeader
+                containerClass="mb-8"
+                badgeTone="good"
+                badge={["EMVCo CRC-16 Verified · 100% Client-Side Privacy", "Terverifikasi EMVCo CRC-16 · 100% Privat di Browser"]}
+                title={["QRIS Cashier Standee Maker", "Pembuat Standee Kasir QRIS"]}
+                description={[
+                    "Format an official merchant QRIS into a print-ready A6 or A5 standee card. Your exact EMVCo payment string is verified with CRC-16 and round-trip decoded before export is unlocked.",
+                    "Ubah QRIS resmi merchant Anda menjadi kartu standee A6 atau A5 siap cetak. String pembayaran EMVCo Anda diverifikasi CRC-16 dan diuji pindai ulang byte-for-byte sebelum ekspor dibuka.",
+                ]}
+            />
             <QrisWorkspace />
         </div>
     );

@@ -29,7 +29,8 @@ import LocalHistoryPanel from "./LocalHistoryPanel";
 import TrackingPanel from "@/features/qr-tracking/TrackingPanel";
 import { DEFAULT_DESIGN, QR_TYPES } from "./presets";
 import { addHistoryEntry, loadHistory, removeHistoryEntry, subscribeHistory } from "./history-store";
-import { buildQrPayload, isTrackableType, validateQrForm } from "@/lib/qr-payloads";
+import { buildQrPayload, getFormSectionForType, isTrackableType, validateQrForm } from "@/lib/qr-payloads";
+import { safeReadJson } from "@/lib/utils";
 import { useLang } from "@/components/LanguageProvider";
 
 const TYPE_ICONS = {
@@ -71,7 +72,7 @@ export default function QrWorkspace({
     initialMode = "static",
     initialTab = "studio",
 }) {
-    const { pick } = useLang();
+    const { lang, pick } = useLang();
     const validInitialType = QR_TYPES.some((t) => t.id === initialType) ? initialType : "url";
     const [activeTab, setActiveTab] = useState(initialTab);
     const [qrType, setQrType] = useState(validInitialType);
@@ -82,14 +83,12 @@ export default function QrWorkspace({
     const [dynamicOptions, setDynamicOptions] = useState({ customSlug: "", label: "", expiresAt: "" });
     const [design, setDesign] = useState(DEFAULT_DESIGN);
 
-    // Generated state (separated cleanly from user form inputs!)
     const [generatedValue, setGeneratedValue] = useState("");
     const [generatedMode, setGeneratedMode] = useState("static");
     const [shortLinkResult, setShortLinkResult] = useState(null);
     const [isGenerating, setIsGenerating] = useState(false);
     const [formError, setFormError] = useState(null);
 
-    // Tracking & History state
     const history = useSyncExternalStore(subscribeHistory, loadHistory, () => EMPTY_HISTORY);
     const [trackingTargetCode, setTrackingTargetCode] = useState("");
     const [toast, setToast] = useState(null);
@@ -121,7 +120,7 @@ export default function QrWorkspace({
         return () => clearTimeout(t);
     }, [toast]);
 
-    // Apply optional one-shot handoff from AI Studio (/ai -> /studio)
+    // Apply optional one-shot handoff from AI Studio (/ai -> /studio) or Track History (/track -> /studio)
     useEffect(() => {
         let active = true;
         Promise.resolve().then(() => {
@@ -131,16 +130,20 @@ export default function QrWorkspace({
                 if (!raw) return;
                 sessionStorage.removeItem("qrquick_studio_handoff");
                 const handoff = JSON.parse(raw);
-                if (handoff.qrType && QR_TYPES.some((t) => t.id === handoff.qrType)) {
-                    setQrType(handoff.qrType);
-                    if (!isTrackableType(handoff.qrType)) {
-                        setQrMode("static");
-                    }
+
+                const resolvedType =
+                    handoff.qrType && QR_TYPES.some((t) => t.id === handoff.qrType) ? handoff.qrType : null;
+                if (resolvedType) {
+                    setQrType(resolvedType);
                 }
-                if (handoff.qrMode === "dynamic" || handoff.qrMode === "static") {
-                    setQrMode(handoff.qrMode);
+                const targetType = resolvedType || validInitialType;
+                if (handoff.qrMode === "dynamic" && isTrackableType(targetType)) {
+                    setQrMode("dynamic");
+                } else if (handoff.qrMode === "static" || !isTrackableType(targetType)) {
+                    setQrMode("static");
                 }
-                if (handoff.formSection && handoff.formPatch) {
+
+                if (handoff.formSection && handoff.formPatch && INITIAL_FORMS[handoff.formSection]) {
                     setForms((prev) => ({
                         ...prev,
                         [handoff.formSection]: { ...prev[handoff.formSection], ...handoff.formPatch },
@@ -152,7 +155,22 @@ export default function QrWorkspace({
                 if (handoff.dynamicPatch) {
                     setDynamicOptions((prev) => ({ ...prev, ...handoff.dynamicPatch }));
                 }
-                notify("success", pick("Loaded preset from AI Studio.", "Preset dari AI Studio berhasil dimuat."));
+                if (handoff.shortLinkResult) {
+                    setShortLinkResult(handoff.shortLinkResult);
+                    setGeneratedMode("dynamic");
+                    setGeneratedValue(handoff.shortLinkResult.shortUrl || "");
+                } else if (handoff.encodedValue) {
+                    setShortLinkResult(null);
+                    setGeneratedMode("static");
+                    setGeneratedValue(handoff.encodedValue);
+                }
+
+                notify(
+                    "success",
+                    handoff.source === "history"
+                        ? pick("Loaded QR code into Studio.", "QR code berhasil dimuat ke Studio.")
+                        : pick("Loaded preset from AI Studio.", "Preset dari AI Studio berhasil dimuat."),
+                );
             } catch {
                 // ignore corrupt handoff payload
             }
@@ -160,14 +178,13 @@ export default function QrWorkspace({
         return () => {
             active = false;
         };
-    }, [notify, pick]);
+    }, [notify, pick, validInitialType]);
 
     const currentTypeMeta = useMemo(() => QR_TYPES.find((t) => t.id === qrType) || QR_TYPES[0], [qrType]);
     const canTrack = isTrackableType(qrType);
 
-    // Live payload preview for static mode
     const livePayload = useMemo(() => buildQrPayload(qrType, forms), [qrType, forms]);
-    const validation = useMemo(() => validateQrForm(qrType, forms), [qrType, forms]);
+    const validation = useMemo(() => validateQrForm(qrType, forms, lang), [qrType, forms, lang]);
 
     const previewValue = useMemo(() => {
         if (qrMode === "dynamic" && shortLinkResult?.shortUrl) {
@@ -187,7 +204,14 @@ export default function QrWorkspace({
             ...prev,
             [section]: { ...prev[section], ...patch },
         }));
-        // If user edits target after generating a dynamic link, clear stale shortLinkResult
+        if (shortLinkResult) {
+            setShortLinkResult(null);
+        }
+    };
+
+    const handleUpdateDynamic = (patch) => {
+        setFormError(null);
+        setDynamicOptions((prev) => ({ ...prev, ...patch }));
         if (shortLinkResult) {
             setShortLinkResult(null);
         }
@@ -197,6 +221,7 @@ export default function QrWorkspace({
         setQrType(nextType);
         setFormError(null);
         setShortLinkResult(null);
+        setGeneratedValue("");
         if (!isTrackableType(nextType)) {
             setQrMode("static");
         }
@@ -206,7 +231,7 @@ export default function QrWorkspace({
         event.preventDefault();
         setFormError(null);
 
-        const check = validateQrForm(qrType, forms);
+        const check = validateQrForm(qrType, forms, lang);
         if (!check.valid) {
             setFormError(check.message);
             return;
@@ -214,9 +239,12 @@ export default function QrWorkspace({
 
         const payload = buildQrPayload(qrType, forms);
         if (!payload) {
-            setFormError("Please enter valid details before generating.");
+            setFormError(pick("Please enter valid details before generating.", "Harap lengkapi data yang valid sebelum membuat QR."));
             return;
         }
+
+        const section = getFormSectionForType(qrType);
+        const formSnapshot = forms[section];
 
         // Static QR: instant local generation, zero server call
         if (qrMode === "static" || !canTrack) {
@@ -229,14 +257,31 @@ export default function QrWorkspace({
                 mode: "static",
                 encodedValue: payload,
                 longLink: payload,
+                formSection: section,
+                formData: formSnapshot,
                 design,
                 createdAt: new Date().toISOString(),
             });
-            notify("success", "Static QR code ready to export.");
+            notify("success", pick("Static QR code ready to export.", "QR code statis siap diekspor."));
             return;
         }
 
-        // Dynamic QR: create trackable short link via hardened POST /api/links
+        // Validate optional expiration date client-side before calling API
+        let expiresAtIso;
+        if (dynamicOptions.expiresAt) {
+            const parsedDate = new Date(dynamicOptions.expiresAt);
+            if (Number.isNaN(parsedDate.getTime()) || parsedDate <= new Date()) {
+                setFormError(
+                    pick(
+                        "Expiration date and time must be in the future.",
+                        "Tanggal dan waktu kedaluwarsa harus di masa mendatang.",
+                    ),
+                );
+                return;
+            }
+            expiresAtIso = parsedDate.toISOString();
+        }
+
         setIsGenerating(true);
         try {
             const response = await fetch("/api/links", {
@@ -247,16 +292,17 @@ export default function QrWorkspace({
                     customSlug: dynamicOptions.customSlug.trim() || undefined,
                     qrType,
                     label: dynamicOptions.label.trim() || undefined,
-                    expiresAt: dynamicOptions.expiresAt
-                        ? new Date(dynamicOptions.expiresAt).toISOString()
-                        : undefined,
+                    expiresAt: expiresAtIso,
                 }),
                 signal: AbortSignal.timeout(10_000),
             });
 
-            const data = await response.json();
-            if (!response.ok) {
-                setFormError(data?.message || "Could not create dynamic short link.");
+            const data = await safeReadJson(response);
+            if (!response.ok || !data) {
+                setFormError(
+                    data?.message ||
+                        pick("Could not create dynamic short link.", "Gagal membuat short link dinamis."),
+                );
                 return;
             }
 
@@ -272,20 +318,35 @@ export default function QrWorkspace({
                 qrType,
                 mode: "dynamic",
                 shortLink: data.shortLink,
-                editToken: data.editToken,
+                editToken: data.editToken || undefined,
                 label: data.label,
                 encodedValue: shortUrl,
                 longLink: data.longLink,
+                formSection: section,
+                formData: formSnapshot,
                 isActive: data.isActive,
                 design,
                 createdAt: data.createdAt,
             });
-            notify("success", `Dynamic QR created at /${data.shortLink}`);
+            notify(
+                "success",
+                pick(`Dynamic QR created at /${data.shortLink}`, `QR Dinamis dibuat di /${data.shortLink}`),
+            );
         } catch (err) {
             if (err instanceof DOMException && err.name === "TimeoutError") {
-                setFormError("Server timed out. You can switch to Static mode for instant offline generation.");
+                setFormError(
+                    pick(
+                        "Server timed out. You can switch to Static mode for instant offline generation.",
+                        "Waktu tunggu server habis. Anda dapat beralih ke mode Statis untuk pembuatan offline instan.",
+                    ),
+                );
             } else {
-                setFormError("Could not reach the short-link server. Switch to Static mode to generate offline.");
+                setFormError(
+                    pick(
+                        "Could not reach the short-link server. Switch to Static mode to generate offline.",
+                        "Server short-link tidak dapat dijangkau. Beralih ke mode Statis untuk membuat QR offline.",
+                    ),
+                );
             }
         } finally {
             setIsGenerating(false);
@@ -294,24 +355,40 @@ export default function QrWorkspace({
 
     const handleRestoreHistory = (item) => {
         setActiveTab("studio");
+        setFormError(null);
         if (item.design) {
             setDesign({ ...DEFAULT_DESIGN, ...item.design });
         }
-        setQrType(item.qrType || "url");
-        setQrMode(item.mode || "static");
-        if (item.qrType === "url") {
+        const restoredType = QR_TYPES.some((t) => t.id === item.qrType) ? item.qrType : "url";
+        const restoredMode = item.mode === "dynamic" && isTrackableType(restoredType) ? "dynamic" : "static";
+        setQrType(restoredType);
+        setQrMode(restoredMode);
+
+        const section = item.formSection || getFormSectionForType(restoredType);
+        if (item.formData && INITIAL_FORMS[section]) {
+            setForms((prev) => ({
+                ...prev,
+                [section]: { ...INITIAL_FORMS[section], ...item.formData },
+            }));
+        } else if (section === "url") {
             setForms((prev) => ({
                 ...prev,
                 url: { value: item.longLink || "", utm: { source: "", medium: "", campaign: "" } },
             }));
-        } else if (item.qrType === "text") {
+        } else if (section === "text") {
             setForms((prev) => ({ ...prev, text: { value: item.encodedValue || "" } }));
+        } else if (section === "file") {
+            setForms((prev) => ({ ...prev, file: { url: item.longLink || item.encodedValue || "" } }));
+        } else if (section === "apps") {
+            setForms((prev) => ({ ...prev, apps: { platform: "web", url: item.longLink || item.encodedValue || "" } }));
         }
-        if (item.mode === "dynamic" && item.shortLink) {
+
+        if (restoredMode === "dynamic" && item.shortLink) {
             setShortLinkResult({
                 shortLink: item.shortLink,
                 shortUrl: item.encodedValue,
                 longLink: item.longLink,
+                label: item.label,
                 editToken: item.editToken,
             });
             setGeneratedMode("dynamic");
@@ -321,7 +398,7 @@ export default function QrWorkspace({
             setGeneratedMode("static");
             setGeneratedValue(item.encodedValue);
         }
-        notify("success", "Loaded QR code into Studio.");
+        notify("success", pick("Loaded QR code into Studio.", "QR code berhasil dimuat ke Studio."));
     };
 
     const handleOpenTracking = (shortCode) => {
@@ -336,7 +413,7 @@ export default function QrWorkspace({
                 <div
                     role={toast.type === "error" ? "alert" : "status"}
                     aria-live="polite"
-                    className={`fixed bottom-4 right-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${
+                    className={`animate-toast-in fixed inset-x-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg sm:inset-x-auto sm:right-4 sm:w-full sm:max-w-sm ${
                         toast.type === "error"
                             ? "border-[var(--status-danger)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
                             : "border-[var(--status-good)] bg-[var(--status-good-bg)] text-[var(--status-good)]"
@@ -346,8 +423,8 @@ export default function QrWorkspace({
                     <button
                         type="button"
                         onClick={() => setToast(null)}
-                        aria-label="Dismiss notification"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/10"
+                        aria-label={pick("Dismiss notification", "Tutup notifikasi")}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-black/10"
                     >
                         <X className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -357,13 +434,13 @@ export default function QrWorkspace({
             {/* Accessible Workspace Mode Tabs */}
             <div
                 role="tablist"
-                aria-label="QRQuick workspace views"
+                aria-label={pick("QRQuick workspace views", "Tampilan workspace QRQuick")}
                 className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5"
             >
                 {[
-                    { id: "studio", label: "QR Studio", icon: QrCode },
-                    { id: "tracking", label: "Tracking & Scanner", icon: BarChart3 },
-                    { id: "history", label: `History (${history.length})`, icon: Clock },
+                    { id: "studio", label: pick("QR Studio", "QR Studio"), icon: QrCode },
+                    { id: "tracking", label: pick("Tracking & Scanner", "Lacak & Pindai"), icon: BarChart3 },
+                    { id: "history", label: pick(`History (${history.length})`, `Riwayat (${history.length})`), icon: Clock },
                 ].map((tab, index) => {
                     const Icon = tab.icon;
                     const selected = activeTab === tab.id;
@@ -405,12 +482,12 @@ export default function QrWorkspace({
                 <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_390px]">
                     {/* Left Column: Type Grid + Mode + Form + Design */}
                     <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
-                        {/* Symmetric 14-Type Selector */}
+                        {/* Symmetric 14-Type Selector (lg:grid-cols-4 xl:grid-cols-7 prevents label clipping at 1024px) */}
                         <div className="mb-5">
                             <p className="mb-2.5 text-sm font-semibold text-[var(--ink-primary)]">
-                                1. Choose QR type
+                                {pick("1. Choose QR type", "1. Pilih tipe QR")}
                             </p>
-                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7">
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7 lg:grid-cols-4 xl:grid-cols-7">
                                 {QR_TYPES.map((type) => {
                                     const Icon = TYPE_ICONS[type.id] || LinkIcon;
                                     const active = qrType === type.id;
@@ -427,7 +504,7 @@ export default function QrWorkspace({
                                             }`}
                                         >
                                             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                            <span className="leading-tight">{type.name}</span>
+                                            <span className="leading-tight">{pick(type.name, type.nameId)}</span>
                                         </button>
                                     );
                                 })}
@@ -437,15 +514,21 @@ export default function QrWorkspace({
                         {/* Transparent Static vs Dynamic Toggle */}
                         {canTrack ? (
                             <div className="mb-5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
-                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                                     <div>
                                         <p className="text-sm font-semibold text-[var(--ink-primary)]">
-                                            2. Encoding mode
+                                            {pick("2. Encoding mode", "2. Mode pengkodean")}
                                         </p>
                                         <p className="text-xs text-[var(--ink-secondary)]">
                                             {qrMode === "static"
-                                                ? "Encodes your exact URL directly. Never expires and never redirects."
-                                                : "Creates a QRQuick short link with scan analytics and editable destination."}
+                                                ? pick(
+                                                      "Encodes your exact URL directly. Never expires and never redirects.",
+                                                      "Mengodekan URL persis secara langsung. Tidak pernah kedaluwarsa dan tanpa redirect.",
+                                                  )
+                                                : pick(
+                                                      "Creates a QRQuick short link with scan analytics and editable destination.",
+                                                      "Membuat short link QRQuick dengan analitik scan dan tujuan yang bisa diubah.",
+                                                  )}
                                         </p>
                                     </div>
                                     <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1">
@@ -456,25 +539,25 @@ export default function QrWorkspace({
                                                 setQrMode("static");
                                                 setShortLinkResult(null);
                                             }}
-                                            className={`min-h-10 rounded-md px-3 text-xs font-semibold transition-colors ${
+                                            className={`min-h-11 rounded-md px-3 text-xs font-semibold transition-colors ${
                                                 qrMode === "static"
                                                     ? "bg-[var(--ink-primary)] text-[var(--bg-surface)]"
                                                     : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                                             }`}
                                         >
-                                            Static (Direct)
+                                            {pick("Static (Direct)", "Statis (Langsung)")}
                                         </button>
                                         <button
                                             type="button"
                                             aria-pressed={qrMode === "dynamic"}
                                             onClick={() => setQrMode("dynamic")}
-                                            className={`min-h-10 rounded-md px-3 text-xs font-semibold transition-colors ${
+                                            className={`min-h-11 rounded-md px-3 text-xs font-semibold transition-colors ${
                                                 qrMode === "dynamic"
                                                     ? "bg-[var(--brand-solid)] text-white"
                                                     : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                                             }`}
                                         >
-                                            Dynamic (Trackable)
+                                            {pick("Dynamic (Trackable)", "Dinamis (Terlacak)")}
                                         </button>
                                     </div>
                                 </div>
@@ -485,9 +568,11 @@ export default function QrWorkspace({
                         <form onSubmit={handleGenerate} noValidate>
                             <div className="mb-4">
                                 <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
-                                    {currentTypeMeta.name} details
+                                    {pick(`${currentTypeMeta.name} details`, `Detail ${currentTypeMeta.nameId}`)}
                                 </h2>
-                                <p className="text-sm text-[var(--ink-secondary)]">{currentTypeMeta.hint}</p>
+                                <p className="text-sm text-[var(--ink-secondary)]">
+                                    {pick(currentTypeMeta.hint, currentTypeMeta.hintId)}
+                                </p>
                             </div>
 
                             <QrFormFields
@@ -496,7 +581,7 @@ export default function QrWorkspace({
                                 onUpdateSection={handleUpdateSection}
                                 qrMode={canTrack ? qrMode : "static"}
                                 dynamicOptions={dynamicOptions}
-                                onUpdateDynamic={(patch) => setDynamicOptions((prev) => ({ ...prev, ...patch }))}
+                                onUpdateDynamic={handleUpdateDynamic}
                             />
 
                             {formError ? (
@@ -517,12 +602,12 @@ export default function QrWorkspace({
                                     {isGenerating ? (
                                         <>
                                             <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
-                                            Creating dynamic link...
+                                            {pick("Creating dynamic link...", "Membuat link dinamis...")}
                                         </>
                                     ) : qrMode === "dynamic" && canTrack ? (
-                                        "Create Dynamic QR & Short Link"
+                                        pick("Create Dynamic QR & Short Link", "Buat QR Dinamis & Short Link")
                                     ) : (
-                                        "Save & Lock Static QR"
+                                        pick("Save & Lock Static QR", "Simpan & Kunci QR Statis")
                                     )}
                                 </button>
                             </div>
@@ -589,7 +674,7 @@ export default function QrWorkspace({
                     onInspect={handleOpenTracking}
                     onRemove={(id) => {
                         removeHistoryEntry(id);
-                        notify("success", "Removed from local history.");
+                        notify("success", pick("Removed from local history.", "Dihapus dari riwayat lokal."));
                     }}
                     onNotify={notify}
                 />

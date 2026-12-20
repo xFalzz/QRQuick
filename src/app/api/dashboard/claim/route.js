@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getServerSession } from "@/lib/auth";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
-import { checkRateLimit, getClientIp, verifyTokenHash } from "@/lib/security";
+import { checkRateLimit, getClientIp, isJsonContentType, verifyTokenHash } from "@/lib/security";
 
 const claimSchema = z.object({
     items: z
@@ -17,6 +17,13 @@ const claimSchema = z.object({
 });
 
 export async function POST(request) {
+    if (!isJsonContentType(request.headers)) {
+        return NextResponse.json(
+            { code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type must be application/json." },
+            { status: 415 },
+        );
+    }
+
     const ip = getClientIp(request.headers);
     const rate = checkRateLimit(`dashboard:claim:${ip}`, { limit: 15, windowMs: 60_000 });
     if (!rate.allowed) {
@@ -52,10 +59,10 @@ export async function POST(request) {
 
     try {
         const prisma = getPrisma();
-        const slugs = parsed.data.items.map((i) => i.shortLink);
+        const uniqueSlugs = Array.from(new Set(parsed.data.items.map((i) => i.shortLink)));
         const candidates = await prisma.link.findMany({
             where: {
-                shortLink: { in: slugs },
+                shortLink: { in: uniqueSlugs },
                 userId: null,
             },
             select: {
@@ -66,29 +73,37 @@ export async function POST(request) {
         });
 
         const bySlug = new Map(candidates.map((c) => [c.shortLink, c]));
-        const claimIds = [];
+        const claimIdSet = new Set();
+        const claimedSlugs = [];
 
         for (const item of parsed.data.items) {
             const match = bySlug.get(item.shortLink);
-            if (match && verifyTokenHash(item.editToken, match.editTokenHash)) {
-                claimIds.push(match.id);
+            if (match && !claimIdSet.has(match.id) && verifyTokenHash(item.editToken, match.editTokenHash)) {
+                claimIdSet.add(match.id);
+                claimedSlugs.push(match.shortLink);
             }
         }
 
+        const claimIds = Array.from(claimIdSet);
+        let claimedCount = 0;
+
         if (claimIds.length > 0) {
-            await prisma.link.updateMany({
+            // Revoke legacy localStorage editTokenHash upon claiming into account
+            const updated = await prisma.link.updateMany({
                 where: { id: { in: claimIds }, userId: null },
-                data: { userId: session.user.id },
+                data: { userId: session.user.id, editTokenHash: null },
             });
+            claimedCount = updated.count;
         }
 
         return NextResponse.json(
             {
                 ok: true,
-                claimedCount: claimIds.length,
-                skippedCount: parsed.data.items.length - claimIds.length,
+                claimedCount,
+                claimedSlugs,
+                skippedCount: uniqueSlugs.length - claimedCount,
             },
-            { status: 200 },
+            { status: 200, headers: { "Cache-Control": "no-store" } },
         );
     } catch (error) {
         console.error("Claim links error:", error);

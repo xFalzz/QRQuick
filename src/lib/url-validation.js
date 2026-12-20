@@ -56,13 +56,37 @@ const RESERVED_SLUGS = new Set([
 ]);
 
 const PRIVATE_OR_INTERNAL_HOST_RE =
-    /^(localhost|0\.0\.0\.0|127\.|10\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?|\[?fe80:|\[?fc00:|\[?fd00:|.*\.local$|.*\.internal$)/i;
+    /^((.+\.)?localhost$|0\.|127\.|10\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|169\.254\.|192\.168\.|198\.1[89]\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$|\[?::\]?$|\[?fe80:|\[?(fc|fd)[0-9a-f]{2}:|\[?::ffff:|.*\.local$|.*\.internal$)/i;
 
 const SELF_HOSTS = new Set(["qrquicks.vercel.app", "www.qrquicks.vercel.app"]);
+
+const ALLOWED_NEXT_PATH_RE =
+    /^\/(dashboard|studio|shorten|track|bulk|qris|ai|pricing|developers|tools|use-cases|about|security|privacy|terms|report)(\/|$|\?)/;
+
+function msg(lang, en, id) {
+    return lang === "id" ? id : en;
+}
 
 export function getCanonicalBaseUrl() {
     const raw = process.env.NEXT_PUBLIC_APP_URL || "https://qrquicks.vercel.app";
     return raw.replace(/\/+$/, "");
+}
+
+export function getSafeNextPath(raw) {
+    if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) {
+        return "/dashboard";
+    }
+    try {
+        const parsed = new URL(raw, "https://qrquick.local");
+        if (parsed.origin !== "https://qrquick.local") return "/dashboard";
+        const normalized = `${parsed.pathname}${parsed.search}`;
+        if (normalized.startsWith("/login") || normalized.startsWith("/register")) {
+            return "/dashboard";
+        }
+        return ALLOWED_NEXT_PATH_RE.test(normalized) ? normalized : "/dashboard";
+    } catch {
+        return "/dashboard";
+    }
 }
 
 export function normalizeUrlInput(raw, { allowImplicitHttps = false } = {}) {
@@ -78,66 +102,125 @@ export function normalizeUrlInput(raw, { allowImplicitHttps = false } = {}) {
     return trimmed;
 }
 
-export function validateTargetUrl(raw, { allowImplicitHttps = false, blockedHosts = [] } = {}) {
+export function validateTargetUrl(raw, { allowImplicitHttps = false, blockedHosts = [], lang = "en" } = {}) {
     const normalized = normalizeUrlInput(raw, { allowImplicitHttps });
     if (!normalized) {
-        return { valid: false, error: "URL is required." };
+        return { valid: false, error: msg(lang, "URL is required.", "URL wajib diisi.") };
     }
     if (normalized.length > MAX_URL_LENGTH) {
-        return { valid: false, error: `URL must be ${MAX_URL_LENGTH} characters or fewer.` };
+        return {
+            valid: false,
+            error: msg(
+                lang,
+                `URL must be ${MAX_URL_LENGTH} characters or fewer.`,
+                `Panjang URL maksimal ${MAX_URL_LENGTH} karakter.`,
+            ),
+        };
     }
 
     let parsed;
     try {
         parsed = new URL(normalized);
     } catch {
-        return { valid: false, error: "Enter a valid web address starting with https:// or http://." };
+        return {
+            valid: false,
+            error: msg(
+                lang,
+                "Enter a valid web address starting with https:// or http://.",
+                "Masukkan alamat web yang valid diawali https:// atau http://.",
+            ),
+        };
     }
 
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-        return { valid: false, error: "Only http:// and https:// links are allowed." };
+        return {
+            valid: false,
+            error: msg(lang, "Only http:// and https:// links are allowed.", "Hanya tautan http:// dan https:// yang diizinkan."),
+        };
     }
 
-    const hostname = parsed.hostname.toLowerCase();
+    if (parsed.username || parsed.password) {
+        return {
+            valid: false,
+            error: msg(
+                lang,
+                "URLs with embedded username or password credentials are not allowed.",
+                "URL yang memuat username atau kata sandi tertanam tidak diizinkan.",
+            ),
+        };
+    }
+
+    const hostname = parsed.hostname.toLowerCase().replace(/\.+$/, "");
     if (!hostname || (!hostname.includes(".") && hostname !== "localhost")) {
-        return { valid: false, error: "Enter a complete domain name (for example, example.com)." };
+        return {
+            valid: false,
+            error: msg(
+                lang,
+                "Enter a complete domain name (for example, example.com).",
+                "Masukkan nama domain lengkap (contoh: tokoku.id).",
+            ),
+        };
     }
 
     if (PRIVATE_OR_INTERNAL_HOST_RE.test(hostname)) {
-        return { valid: false, error: "Local or private network URLs cannot be shortened." };
+        return {
+            valid: false,
+            error: msg(
+                lang,
+                "Local or private network URLs cannot be shortened.",
+                "URL jaringan lokal atau privat tidak dapat dipendekkan.",
+            ),
+        };
     }
 
-    const allBlocked = new Set([...SELF_HOSTS, ...blockedHosts.map((h) => h.toLowerCase())]);
+    const allBlocked = new Set([
+        ...SELF_HOSTS,
+        ...blockedHosts.map((h) => String(h || "").toLowerCase().replace(/\.+$/, "")),
+    ]);
     try {
-        const appHost = new URL(getCanonicalBaseUrl()).hostname.toLowerCase();
+        const appHost = new URL(getCanonicalBaseUrl()).hostname.toLowerCase().replace(/\.+$/, "");
         allBlocked.add(appHost);
     } catch {
         // Ignore malformed env fallback
     }
 
     if (allBlocked.has(hostname)) {
-        return { valid: false, error: "Shortening a QRQuick link again is not allowed." };
+        return {
+            valid: false,
+            error: msg(
+                lang,
+                "Shortening a QRQuick link again is not allowed.",
+                "Memperpendek ulang link QRQuick tidak diperbolehkan.",
+            ),
+        };
     }
 
     return { valid: true, url: parsed.toString() };
 }
 
-export function validateCustomSlug(raw) {
+export function validateCustomSlug(raw, lang = "en") {
     if (raw === undefined || raw === null || raw === "") {
         return { valid: true, slug: null };
     }
     if (typeof raw !== "string") {
-        return { valid: false, error: "Custom slug must be text." };
+        return { valid: false, error: msg(lang, "Custom slug must be text.", "Alias kustom harus berupa teks.") };
     }
     const slug = raw.trim();
     if (!/^[a-zA-Z0-9_-]{3,40}$/.test(slug)) {
         return {
             valid: false,
-            error: "Custom alias must be 3-40 characters using letters, numbers, hyphens, or underscores.",
+            error: msg(
+                lang,
+                "Custom alias must be 3-40 characters using letters, numbers, hyphens, or underscores.",
+                "Alias kustom harus 3-40 karakter berisi huruf, angka, tanda hubung, atau garis bawah.",
+            ),
         };
     }
     if (RESERVED_SLUGS.has(slug.toLowerCase())) {
-        return { valid: false, error: "That alias is reserved. Please choose another name." };
+        return {
+            valid: false,
+            error: msg(lang, "That alias is reserved. Please choose another name.", "Alias tersebut dicadangkan sistem. Pilih nama lain."),
+        };
     }
     return { valid: true, slug };
 }
@@ -161,7 +244,6 @@ export function extractShortCodeFromInput(rawInput, currentOrigin = "") {
         return { ok: true, shortCode: bare, isExternalUrl: false };
     }
 
-    // Full URL check using strict origin matching (never startsWith prefix check)
     let parsed;
     try {
         parsed = new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`);

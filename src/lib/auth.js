@@ -9,6 +9,35 @@ export function isGoogleAuthConfigured() {
     return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim());
 }
 
+function buildTrustedOrigins() {
+    const origins = new Set(["https://qrquicks.vercel.app"]);
+
+    const addSafeOrigin = (rawUrl) => {
+        if (!rawUrl) return;
+        try {
+            origins.add(new URL(rawUrl).origin);
+        } catch {
+            // ignore malformed env URL
+        }
+    };
+
+    addSafeOrigin(process.env.NEXT_PUBLIC_APP_URL);
+    addSafeOrigin(process.env.BETTER_AUTH_URL);
+
+    // Allow only THIS deployment's exact Vercel preview host (never wildcard *.vercel.app)
+    if (process.env.VERCEL_ENV === "preview") {
+        if (process.env.VERCEL_URL) addSafeOrigin(`https://${process.env.VERCEL_URL}`);
+        if (process.env.VERCEL_BRANCH_URL) addSafeOrigin(`https://${process.env.VERCEL_BRANCH_URL}`);
+    }
+
+    if (process.env.NODE_ENV !== "production") {
+        origins.add("http://localhost:3000");
+        origins.add("http://localhost:3099");
+    }
+
+    return Array.from(origins);
+}
+
 export function getAuth() {
     if (globalForAuth.__qrquickAuth) {
         return globalForAuth.__qrquickAuth;
@@ -45,19 +74,14 @@ export function getAuth() {
             },
         },
         session: {
-            expiresIn: 60 * 60 * 24 * 7, // 7 days
-            updateAge: 60 * 60 * 24, // refresh daily
+            expiresIn: 60 * 60 * 24 * 7,
+            updateAge: 60 * 60 * 24,
             cookieCache: {
                 enabled: true,
-                maxAge: 5 * 60, // 5 min signed cache
+                maxAge: 5 * 60,
             },
         },
-        trustedOrigins: [
-            "https://qrquicks.vercel.app",
-            "https://*.vercel.app",
-            "http://localhost:3000",
-            "http://localhost:3099",
-        ],
+        trustedOrigins: buildTrustedOrigins(),
         rateLimit: {
             enabled: true,
             window: 60,

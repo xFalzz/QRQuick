@@ -9,6 +9,7 @@ import {
     getClientIp,
     hashLinkPassword,
     hashToken,
+    isJsonContentType,
 } from "@/lib/security";
 import { validateCustomSlug, validateTargetUrl } from "@/lib/url-validation";
 
@@ -28,7 +29,7 @@ const createLinkSchema = z.object({
 });
 
 function formatPublicLink(row) {
-    const { passwordHash, ...rest } = row;
+    const { passwordHash, userId: _userId, ...rest } = row;
     return {
         ...rest,
         hasPassword: Boolean(passwordHash),
@@ -47,6 +48,13 @@ export async function GET() {
 }
 
 export async function POST(request) {
+    if (!isJsonContentType(request.headers)) {
+        return NextResponse.json(
+            { code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type must be application/json." },
+            { status: 415 },
+        );
+    }
+
     const ip = getClientIp(request.headers);
     const rate = checkRateLimit(`links:post:${ip}`, { limit: 25, windowMs: 60_000 });
     if (!rate.allowed) {
@@ -76,12 +84,12 @@ export async function POST(request) {
         );
     }
 
-    // Normalize blank optional strings before Zod validation
     if (rawBody && typeof rawBody === "object") {
         if (rawBody.password === "") rawBody.password = null;
         if (rawBody.iosUrl === "") rawBody.iosUrl = null;
         if (rawBody.androidUrl === "") rawBody.androidUrl = null;
         if (rawBody.expiresAt === "") rawBody.expiresAt = null;
+        if (rawBody.label === "") rawBody.label = null;
         if (rawBody.maxClicks === "" || rawBody.maxClicks === undefined) rawBody.maxClicks = null;
     }
 
@@ -148,9 +156,12 @@ export async function POST(request) {
 
     const prisma = getPrisma();
     const session = await getServerSession(request.headers);
-    const editToken = generateEditToken();
-    const editTokenHash = hashToken(editToken);
-    const passwordHash = parsed.data.password ? hashLinkPassword(parsed.data.password) : null;
+    const ownerUserId = session?.user?.id || null;
+
+    // Cloud-owned links are governed strictly by account session (no permanent localStorage editToken backdoor)
+    const editToken = ownerUserId ? null : generateEditToken();
+    const editTokenHash = editToken ? hashToken(editToken) : null;
+    const passwordHash = parsed.data.password ? await hashLinkPassword(parsed.data.password) : null;
     const maxAttempts = slugCheck.slug ? 1 : 5;
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -170,7 +181,7 @@ export async function POST(request) {
                     editTokenHash,
                     isActive: true,
                     expiresAt: expiresDate,
-                    userId: session?.user?.id || null,
+                    userId: ownerUserId,
                 },
                 select: {
                     id: true,
@@ -185,6 +196,7 @@ export async function POST(request) {
                     label: true,
                     isActive: true,
                     expiresAt: true,
+                    userId: true,
                     createdAt: true,
                     updatedAt: true,
                 },
@@ -193,9 +205,13 @@ export async function POST(request) {
             return NextResponse.json(
                 {
                     ...formatPublicLink(created),
+                    isOwner: Boolean(ownerUserId),
                     editToken,
                 },
-                { status: 201 },
+                {
+                    status: 201,
+                    headers: { "Cache-Control": "no-store" },
+                },
             );
         } catch (error) {
             if (error?.code === "P2002") {

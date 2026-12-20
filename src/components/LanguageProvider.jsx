@@ -1,9 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { DEFAULT_LANG, SUPPORTED_LANGS, TRANSLATIONS } from "@/lib/i18n";
 
 const STORAGE_KEY = "qrquick_lang_v1";
+const COOKIE_KEY = "qrquick_lang";
+let memoryLangFallback = null;
+
 const LanguageContext = createContext({
     lang: DEFAULT_LANG,
     setLang: () => {},
@@ -16,10 +19,11 @@ function readStoredLang() {
     if (typeof window === "undefined") return DEFAULT_LANG;
     try {
         const val = localStorage.getItem(STORAGE_KEY);
-        return SUPPORTED_LANGS.includes(val) ? val : DEFAULT_LANG;
+        if (SUPPORTED_LANGS.includes(val)) return val;
     } catch {
-        return DEFAULT_LANG;
+        // fallback to in-memory preference
     }
+    return SUPPORTED_LANGS.includes(memoryLangFallback) ? memoryLangFallback : DEFAULT_LANG;
 }
 
 function subscribeLang(onChange) {
@@ -35,19 +39,32 @@ function subscribeLang(onChange) {
     };
 }
 
+function mirrorLangToDocument(normalized) {
+    if (typeof document === "undefined") return;
+    document.documentElement.lang = normalized;
+    try {
+        document.cookie = `${COOKIE_KEY}=${normalized}; path=/; max-age=31536000; SameSite=Lax`;
+    } catch {
+        // ignore cookie write restriction
+    }
+}
+
 export function LanguageProvider({ children }) {
     const lang = useSyncExternalStore(subscribeLang, readStoredLang, () => DEFAULT_LANG);
 
+    useEffect(() => {
+        mirrorLangToDocument(lang);
+    }, [lang]);
+
     const setLang = useCallback((nextLang) => {
         const normalized = SUPPORTED_LANGS.includes(nextLang) ? nextLang : DEFAULT_LANG;
+        memoryLangFallback = normalized;
         try {
             localStorage.setItem(STORAGE_KEY, normalized);
         } catch {
             // ignore storage errors
         }
-        if (typeof document !== "undefined") {
-            document.documentElement.lang = normalized;
-        }
+        mirrorLangToDocument(normalized);
         if (typeof window !== "undefined") {
             window.dispatchEvent(new Event("qrquick-lang-change"));
         }

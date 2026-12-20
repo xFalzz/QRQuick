@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CheckCircle2, Flag, RefreshCw } from "lucide-react";
 import { useLang } from "@/components/LanguageProvider";
+import { safeReadJson } from "@/lib/utils";
 
 export default function ReportAbuseView() {
     const { pick } = useLang();
@@ -34,12 +35,12 @@ export default function ReportAbuseView() {
                 }),
                 signal: AbortSignal.timeout(10_000),
             });
-            const data = await res.json();
+            const data = await safeReadJson(res);
             if (!res.ok) {
                 setError(data?.message || pick("Could not submit report.", "Gagal mengirim laporan."));
                 return;
             }
-            setSubmittedId(data.reportId);
+            setSubmittedId(data?.reportId || "OK");
             setShortLink("");
             setTargetUrl("");
             setDetails("");
@@ -131,19 +132,26 @@ export default function ReportAbuseView() {
                             value={reason}
                             onChange={(e) => setReason(e.target.value)}
                         >
-                            <option value="phishing">Phishing / Scam</option>
-                            <option value="malware">Malware / Harmful Download</option>
-                            <option value="impersonation">Brand or Bank Impersonation</option>
+                            <option value="phishing">{pick("Phishing / Scam", "Phishing / Penipuan")}</option>
+                            <option value="malware">{pick("Malware / Harmful Download", "Malware / Unduhan Berbahaya")}</option>
+                            <option value="impersonation">
+                                {pick("Brand or Bank Impersonation", "Peniruan Merek atau Bank")}
+                            </option>
                             <option value="spam">Spam</option>
-                            <option value="other">Other</option>
+                            <option value="other">{pick("Other", "Lainnya")}</option>
                         </select>
                     </div>
                 </div>
 
                 <div className="space-y-1.5">
-                    <label htmlFor="report-details" className="block text-sm font-medium text-[var(--ink-primary)]">
-                        {pick("Additional context (optional)", "Keterangan tambahan (opsional)")}
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="report-details" className="block text-sm font-medium text-[var(--ink-primary)]">
+                            {pick("Additional context (optional)", "Keterangan tambahan (opsional)")}
+                        </label>
+                        <span className="font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
+                            {details.length}/1000
+                        </span>
+                    </div>
                     <textarea
                         id="report-details"
                         rows={4}
@@ -170,9 +178,13 @@ export default function ReportAbuseView() {
                 <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--status-danger)] px-5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--status-danger-solid)] px-5 text-sm font-semibold text-white transition-colors hover:bg-[var(--status-danger-solid-hover)] disabled:opacity-50"
                 >
-                    {submitting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Flag className="h-4 w-4" />}
+                    {submitting ? (
+                        <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                        <Flag className="h-4 w-4" aria-hidden="true" />
+                    )}
                     {submitting ? pick("Submitting...", "Mengirim...") : pick("Submit Abuse Report", "Kirim Laporan Penyalahgunaan")}
                 </button>
             </form>

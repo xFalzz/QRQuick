@@ -12,6 +12,7 @@ import {
     RefreshCw,
 } from "lucide-react";
 import { useLang } from "@/components/LanguageProvider";
+import { getPreferredScrollBehavior, safeReadJson } from "@/lib/utils";
 
 export default function PlanUpgradeCard({
     user = null,
@@ -21,16 +22,23 @@ export default function PlanUpgradeCard({
     const { pick } = useLang();
 
     const [selectedPlan, setSelectedPlan] = useState("pro");
-    const [email, setEmail] = useState(user?.email || "");
-    const [name, setName] = useState(user?.name || "");
+    const [emailInput, setEmailInput] = useState("");
+    const [emailTouched, setEmailTouched] = useState(false);
+    const [nameInput, setNameInput] = useState("");
+    const [nameTouched, setNameTouched] = useState(false);
     const [billingRegion, setBillingRegion] = useState("indonesia_idr");
     const [useCase, setUseCase] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState(null);
-    const [joinedPlan, setJoinedPlan] = useState(null);
+    const [joinedPlans, setJoinedPlans] = useState([]);
+    const [lastJoinedPlan, setLastJoinedPlan] = useState(null);
 
-    const alreadyOnPro = existingWaitlist.some((w) => w.plan === "pro") || joinedPlan === "pro";
-    const alreadyOnBusiness = existingWaitlist.some((w) => w.plan === "business") || joinedPlan === "business";
+    const displayEmail = emailTouched ? emailInput : user?.email || emailInput;
+    const displayName = nameTouched ? nameInput : user?.name || nameInput;
+
+    const alreadyOnPro = existingWaitlist.some((w) => w.plan === "pro") || joinedPlans.includes("pro");
+    const alreadyOnBusiness =
+        existingWaitlist.some((w) => w.plan === "business") || joinedPlans.includes("business");
 
     const tiers = [
         {
@@ -86,7 +94,8 @@ export default function PlanUpgradeCard({
     const handleJoinWaitlist = async (event) => {
         event.preventDefault();
         setError(null);
-        if (!email.trim() || !email.includes("@")) {
+        const normalizedEmail = displayEmail.trim().toLowerCase();
+        if (!normalizedEmail || !normalizedEmail.includes("@")) {
             setError(pick("Please enter a valid email address.", "Masukkan alamat email yang valid."));
             return;
         }
@@ -96,22 +105,23 @@ export default function PlanUpgradeCard({
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    email: email.trim().toLowerCase(),
-                    name: name.trim() || undefined,
+                    email: normalizedEmail,
+                    name: displayName.trim() || undefined,
                     plan: selectedPlan,
                     billingRegion,
                     useCase: useCase.trim() || undefined,
                 }),
                 signal: AbortSignal.timeout(10_000),
             });
-            const data = await res.json();
+            const data = await safeReadJson(res);
             if (!res.ok) {
                 setError(data?.message || pick("Could not save your request.", "Gagal menyimpan permintaan Anda."));
                 return;
             }
-            setJoinedPlan(selectedPlan);
+            setJoinedPlans((prev) => (prev.includes(selectedPlan) ? prev : [...prev, selectedPlan]));
+            setLastJoinedPlan(selectedPlan);
             setUseCase("");
-            onWaitlistJoined?.(data.entry);
+            onWaitlistJoined?.(data?.entry);
         } catch {
             setError(pick("Network error while joining waitlist.", "Kesalahan jaringan saat mendaftar waitlist."));
         } finally {
@@ -228,7 +238,9 @@ export default function PlanUpgradeCard({
                                     type="button"
                                     onClick={() => {
                                         setSelectedPlan(tier.id);
-                                        document.getElementById("waitlist-form-panel")?.scrollIntoView({ behavior: "smooth" });
+                                        document
+                                            .getElementById("waitlist-form-panel")
+                                            ?.scrollIntoView({ behavior: getPreferredScrollBehavior() });
                                     }}
                                     className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
                                 >
@@ -266,7 +278,7 @@ export default function PlanUpgradeCard({
                     </div>
                 </div>
 
-                {joinedPlan ? (
+                {lastJoinedPlan ? (
                     <div
                         role="status"
                         className="mt-5 flex items-start gap-3 rounded-xl border border-[var(--status-good)] bg-[var(--status-good-bg)] p-4 text-sm text-[var(--status-good)]"
@@ -275,8 +287,8 @@ export default function PlanUpgradeCard({
                         <div>
                             <p className="font-bold">
                                 {pick(
-                                    `You are on the ${joinedPlan.toUpperCase()} early-access list.`,
-                                    `Anda terdaftar di daftar tunggu paket ${joinedPlan.toUpperCase()}.`,
+                                    `You are on the ${lastJoinedPlan.toUpperCase()} early-access list.`,
+                                    `Anda terdaftar di daftar tunggu paket ${lastJoinedPlan.toUpperCase()}.`,
                                 )}
                             </p>
                             <p className="mt-0.5 text-xs text-[var(--ink-primary)]">
@@ -300,8 +312,18 @@ export default function PlanUpgradeCard({
                             value={selectedPlan}
                             onChange={(e) => setSelectedPlan(e.target.value)}
                         >
-                            <option value="pro">Pro ($9/mo · Custom Domain, 365d Analytics, Higher AI)</option>
-                            <option value="business">Business ($29/mo · Teams, Scoped API Keys, MCP)</option>
+                            <option value="pro">
+                                {pick(
+                                    "Pro ($9/mo · Custom Domain, 365d Analytics, Higher AI)",
+                                    "Pro (Est. Rp99rb/bln · Domain Kustom, Analitik 365h, AI Tinggi)",
+                                )}
+                            </option>
+                            <option value="business">
+                                {pick(
+                                    "Business ($29/mo · Teams, Scoped API Keys, MCP)",
+                                    "Business (Est. Rp299rb/bln · Tim, API Key Ber-scope, MCP)",
+                                )}
+                            </option>
                         </select>
                     </div>
 
@@ -315,8 +337,18 @@ export default function PlanUpgradeCard({
                             value={billingRegion}
                             onChange={(e) => setBillingRegion(e.target.value)}
                         >
-                            <option value="indonesia_idr">Indonesia IDR (QRIS, Virtual Account, GoPay/ShopeePay)</option>
-                            <option value="global_usd">Global USD (International Card, Apple Pay, PayPal)</option>
+                            <option value="indonesia_idr">
+                                {pick(
+                                    "Indonesia IDR (QRIS, Virtual Account, GoPay/ShopeePay)",
+                                    "Indonesia IDR (QRIS, Virtual Account, GoPay/ShopeePay)",
+                                )}
+                            </option>
+                            <option value="global_usd">
+                                {pick(
+                                    "Global USD (International Card, Apple Pay, PayPal)",
+                                    "USD Global (Kartu Internasional, Apple Pay, PayPal)",
+                                )}
+                            </option>
                         </select>
                     </div>
 
@@ -330,8 +362,11 @@ export default function PlanUpgradeCard({
                             required
                             className="qr-input text-sm"
                             placeholder="you@company.com"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
+                            value={displayEmail}
+                            onChange={(e) => {
+                                setEmailTouched(true);
+                                setEmailInput(e.target.value);
+                            }}
                         />
                     </div>
 
@@ -344,8 +379,11 @@ export default function PlanUpgradeCard({
                             type="text"
                             className="qr-input text-sm"
                             placeholder="Kopi Nusantara"
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
+                            value={displayName}
+                            onChange={(e) => {
+                                setNameTouched(true);
+                                setNameInput(e.target.value);
+                            }}
                         />
                     </div>
 
@@ -379,7 +417,11 @@ export default function PlanUpgradeCard({
                             disabled={submitting}
                             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--ink-primary)] px-6 text-sm font-semibold text-[var(--bg-surface)] hover:opacity-90 disabled:opacity-50"
                         >
-                            {submitting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Bell className="h-4 w-4" />}
+                            {submitting ? (
+                                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            ) : (
+                                <Bell className="h-4 w-4" aria-hidden="true" />
+                            )}
                             {submitting
                                 ? pick("Saving...", "Menyimpan...")
                                 : pick("Join Waitlist (Free, No Payment Yet)", "Daftar Waitlist (Gratis, Belum Ada Pembayaran)")}

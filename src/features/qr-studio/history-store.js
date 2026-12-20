@@ -1,5 +1,6 @@
 const STORAGE_KEY = "qrquick_history_v2";
 const MAX_ITEMS = 30;
+const MAX_PERSISTED_LOGO_CHARS = 48_000;
 const EMPTY_ARRAY = [];
 
 let cachedRaw = null;
@@ -9,6 +10,22 @@ function emitHistoryChange() {
     if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("qrquick-history-change"));
     }
+}
+
+function sanitizeEntryForStorage(entry, stripLogos = false) {
+    if (!entry || typeof entry !== "object") return entry;
+    if (!entry.design?.logoDataUrl) return entry;
+    if (stripLogos || entry.design.logoDataUrl.length > MAX_PERSISTED_LOGO_CHARS) {
+        return {
+            ...entry,
+            design: {
+                ...entry.design,
+                logoDataUrl: "",
+                logoPresetId: entry.design.logoPresetId === "custom" ? "none" : entry.design.logoPresetId,
+            },
+        };
+    }
+    return entry;
 }
 
 export function subscribeHistory(listener) {
@@ -45,14 +62,32 @@ export function loadHistory() {
 
 export function saveHistory(items) {
     if (typeof window === "undefined") return;
-    try {
-        const serialized = JSON.stringify(items.slice(0, MAX_ITEMS));
+    const bounded = items.slice(0, MAX_ITEMS).map((item) => sanitizeEntryForStorage(item, false));
+
+    const tryWrite = (list) => {
+        const serialized = JSON.stringify(list);
         localStorage.setItem(STORAGE_KEY, serialized);
         cachedRaw = serialized;
-        cachedItems = items.slice(0, MAX_ITEMS);
+        cachedItems = list;
         emitHistoryChange();
+    };
+
+    try {
+        tryWrite(bounded);
     } catch {
-        // Ignore storage blocked / quota errors
+        // Fallback 1: strip all embedded logo data URLs so editTokens are preserved
+        try {
+            const stripped = bounded.map((item) => sanitizeEntryForStorage(item, true));
+            tryWrite(stripped);
+        } catch {
+            // Fallback 2: keep the newest 10 entries (preserving newest dynamic editToken)
+            try {
+                const compact = bounded.slice(0, 10).map((item) => sanitizeEntryForStorage(item, true));
+                tryWrite(compact);
+            } catch {
+                // Storage completely unavailable
+            }
+        }
     }
 }
 
@@ -75,6 +110,16 @@ export function updateHistoryEntry(shortLink, patch) {
     );
     saveHistory(next);
     return next;
+}
+
+export function clearEditTokensByShortCodes(shortCodes = []) {
+    if (!shortCodes.length) return;
+    const targetSet = new Set(shortCodes);
+    const existing = loadHistory();
+    const next = existing.map((item) =>
+        item.shortLink && targetSet.has(item.shortLink) ? { ...item, editToken: undefined } : item,
+    );
+    saveHistory(next);
 }
 
 export function removeHistoryEntry(id) {

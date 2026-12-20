@@ -1,3 +1,4 @@
+import PageHeader from "@/components/PageHeader";
 import AiStudioWorkspace from "@/features/ai-studio/AiStudioWorkspace";
 
 export const metadata = {
@@ -10,17 +11,15 @@ export const metadata = {
 export default function AiStudioPage() {
     return (
         <div className="mx-auto max-w-6xl px-4 pb-14 pt-8 sm:px-6">
-            <div className="mb-8">
-                <span className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
-                    Powered by Gemini AI · Strict Server Guardrails
-                </span>
-                <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-5xl">
-                    QRQuick AI Studio
-                </h1>
-                <p className="mt-1.5 max-w-2xl text-base text-[var(--ink-secondary)]">
-                    Turn photos into ready-to-print QR data, generate contrast-verified brand palettes, and draft multi-channel UTM short-link plans with strict server-side quotas and zero BYOK risk.
-                </p>
-            </div>
+            <PageHeader
+                containerClass="mb-8"
+                badge={["Powered by Gemini AI · Strict Server Guardrails", "Didukung Gemini AI · Pengamanan Server Ketat"]}
+                title={["QRQuick AI Studio", "QRQuick AI Studio"]}
+                description={[
+                    "Turn photos into ready-to-print QR data, generate contrast-verified brand palettes, and draft multi-channel UTM short-link plans with strict server-side quotas and zero BYOK risk.",
+                    "Ubah foto menjadi data QR siap cetak, buat palet warna brand terverifikasi kontrasnya, dan susun rencana kampanye UTM multi-kanal dengan kuota server ketat tanpa risiko BYOK.",
+                ]}
+            />
             <AiStudioWorkspace />
         </div>
     );

@@ -1,3 +1,4 @@
+import PageHeader from "@/components/PageHeader";
 import BulkQrWorkspace from "@/features/bulk-qr/BulkQrWorkspace";
 
 export const metadata = {
@@ -10,17 +11,15 @@ export const metadata = {
 export default function BulkPage() {
     return (
         <div className="mx-auto max-w-6xl px-4 pb-14 pt-8 sm:px-6">
-            <div className="mb-8">
-                <span className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
-                    Batch Production · 100% Client-Side ZIP
-                </span>
-                <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-5xl">
-                    Bulk CSV-to-ZIP QR Generator
-                </h1>
-                <p className="mt-1.5 max-w-2xl text-base text-[var(--ink-secondary)]">
-                    Create table menus, event badges, asset inventory labels, or packaging codes in seconds. Every QR code is rendered locally and packed with a manifest CSV.
-                </p>
-            </div>
+            <PageHeader
+                containerClass="mb-8"
+                badge={["Batch Production · 100% Client-Side ZIP", "Produksi Massal · 100% ZIP di Browser"]}
+                title={["Bulk CSV-to-ZIP QR Generator", "Generator QR Massal CSV-ke-ZIP"]}
+                description={[
+                    "Create table menus, event badges, asset inventory labels, or packaging codes in seconds. Every QR code is rendered locally and packed with a manifest CSV.",
+                    "Buat kode menu meja, kartu peserta acara, label inventaris aset, atau stiker kemasan dalam hitungan detik. Semua QR dirender lokal dan dikemas bersama manifest CSV.",
+                ]}
+            />
             <BulkQrWorkspace />
         </div>
     );

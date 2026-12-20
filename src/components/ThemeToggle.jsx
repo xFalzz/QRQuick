@@ -1,7 +1,10 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
+import { useLang } from "./LanguageProvider";
+
+let memorySchemeFallback = null;
 
 function getSystemScheme() {
     if (typeof window === "undefined") return "light";
@@ -11,10 +14,11 @@ function getSystemScheme() {
 function readStoredScheme() {
     try {
         const val = localStorage.getItem("color-scheme");
-        return val === "light" || val === "dark" ? val : null;
+        if (val === "light" || val === "dark") return val;
     } catch {
-        return null;
+        // fallback to in-memory preference when storage is blocked
     }
+    return memorySchemeFallback === "light" || memorySchemeFallback === "dark" ? memorySchemeFallback : null;
 }
 
 function applySchemeMeta(stored) {
@@ -51,32 +55,41 @@ function getServerThemeSnapshot() {
 }
 
 export default function ThemeToggle() {
+    const { pick } = useLang();
     const renderedScheme = useSyncExternalStore(
         subscribeTheme,
         getThemeSnapshot,
         getServerThemeSnapshot,
     );
 
+    useEffect(() => {
+        applySchemeMeta(readStoredScheme());
+    }, [renderedScheme]);
+
     const handleToggle = () => {
         const system = getSystemScheme();
         const target = renderedScheme === "dark" ? "light" : "dark";
+        const storedValue = target === system ? null : target;
+        memorySchemeFallback = storedValue;
 
         try {
-            if (target === system) {
+            if (storedValue === null) {
                 localStorage.removeItem("color-scheme");
-                applySchemeMeta(null);
             } else {
-                localStorage.setItem("color-scheme", target);
-                applySchemeMeta(target);
+                localStorage.setItem("color-scheme", storedValue);
             }
         } catch {
-            applySchemeMeta(target);
+            // rely on memorySchemeFallback
         }
 
+        applySchemeMeta(storedValue);
         window.dispatchEvent(new Event("qrquick-theme-change"));
     };
 
-    const nextLabel = renderedScheme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+    const nextLabel =
+        renderedScheme === "dark"
+            ? pick("Switch to light mode", "Ubah ke mode terang")
+            : pick("Switch to dark mode", "Ubah ke mode gelap");
 
     return (
         <button

@@ -13,9 +13,11 @@ const contentSecurityPolicy = [
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    ...(!isDev ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 const nextConfig = {
+    poweredByHeader: false,
     images: {
         unoptimized: true,
     },
@@ -30,7 +32,7 @@ const nextConfig = {
                     },
                     {
                         key: "Strict-Transport-Security",
-                        value: "max-age=63072000; includeSubDomains",
+                        value: "max-age=63072000; includeSubDomains; preload",
                     },
                     {
                         key: "X-Frame-Options",
@@ -43,6 +45,14 @@ const nextConfig = {
                     {
                         key: "Referrer-Policy",
                         value: "strict-origin-when-cross-origin",
+                    },
+                    {
+                        key: "Cross-Origin-Opener-Policy",
+                        value: "same-origin-allow-popups",
+                    },
+                    {
+                        key: "Cross-Origin-Resource-Policy",
+                        value: "same-origin",
                     },
                     {
                         key: "Permissions-Policy",

@@ -3,6 +3,7 @@ import JsonLd from "@/components/JsonLd";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
+import SkipLink from "@/components/SkipLink";
 import { getCanonicalBaseUrl } from "@/lib/url-validation";
 import "./globals.css";
 
@@ -92,18 +93,13 @@ export default function RootLayout({ children }) {
             suppressHydrationWarning
         >
             <head>
-                <meta name="color-scheme" content="light dark" />
+                <meta name="color-scheme" content="light dark" suppressHydrationWarning />
                 <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
                 <JsonLd />
             </head>
             <body className="min-h-dvh flex flex-col font-sans antialiased">
-                <a
-                    href="#main-content"
-                    className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[var(--brand-solid)] focus:px-4 focus:py-2 focus:text-white focus:font-semibold"
-                >
-                    Skip to main content
-                </a>
                 <LanguageProvider>
+                    <SkipLink />
                     <SiteHeader />
                     <main id="main-content" className="flex-1">
                         {children}

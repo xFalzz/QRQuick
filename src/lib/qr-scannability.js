@@ -36,8 +36,8 @@ export function evaluateScannability({
     bgColor = "#ffffff",
     cornerColor = "#141413",
     transparentBg = false,
-    hasLogo = false,
     payloadLength = 0,
+    lang = "en",
 }) {
     const effectiveBg = transparentBg ? "#ffffff" : bgColor;
     const dotContrast = getContrastRatio(dotsColor, effectiveBg);
@@ -47,29 +47,42 @@ export function evaluateScannability({
     const dotLum = getRelativeLuminance(dotsColor);
     const bgLum = getRelativeLuminance(effectiveBg);
 
+    const isId = lang === "id";
     const issues = [];
     let status = "good";
 
     if (minContrast < 3.0) {
         status = "danger";
-        issues.push(`Very low contrast (${minContrast}:1). Most cameras will fail to scan this QR code.`);
+        issues.push(
+            isId
+                ? `Kontras terlalu rendah (${minContrast}:1). Sebagian besar kamera akan gagal memindai QR ini.`
+                : `Very low contrast (${minContrast}:1). Most cameras will fail to scan this QR code.`,
+        );
     } else if (minContrast < 4.5) {
         status = "warning";
-        issues.push(`Moderate contrast (${minContrast}:1). Aim for at least 4.5:1 for reliable print scanning.`);
+        issues.push(
+            isId
+                ? `Kontras sedang (${minContrast}:1). Gunakan minimal 4.5:1 agar hasil cetak mudah dipindai.`
+                : `Moderate contrast (${minContrast}:1). Aim for at least 4.5:1 for reliable print scanning.`,
+        );
     }
 
     if (!transparentBg && dotLum > bgLum) {
         status = status === "danger" ? "danger" : "warning";
-        issues.push("Light modules on a dark background (inverted QR) can fail on older scanners.");
+        issues.push(
+            isId
+                ? "Modul terang di atas latar gelap (QR terbalik) bisa gagal terbaca di kamera lama."
+                : "Light modules on a dark background (inverted QR) can fail on older scanners.",
+        );
     }
 
     if (payloadLength > 320) {
         if (status === "good") status = "warning";
-        issues.push(`High data density (${payloadLength} chars). Use Dynamic Short Link mode for a cleaner, faster-scanning pattern.`);
-    }
-
-    if (hasLogo && status === "good") {
-        // Informational note only; error correction is auto-bumped to H
+        issues.push(
+            isId
+                ? `Kepadatan data tinggi (${payloadLength} karakter). Gunakan mode Short Link Dinamis agar pola QR lebih renggang dan cepat dipindai.`
+                : `High data density (${payloadLength} chars). Use Dynamic Short Link mode for a cleaner, faster-scanning pattern.`,
+        );
     }
 
     return {

@@ -10,6 +10,7 @@ import {
     Copy,
     Download,
     ExternalLink,
+    KeyRound,
     Link2,
     Lock,
     RefreshCw,
@@ -19,6 +20,7 @@ import {
 import { useLang } from "@/components/LanguageProvider";
 import { addHistoryEntry } from "@/features/qr-studio/history-store";
 import { appendUtmParams, normalizeUrlInput } from "@/lib/url-validation";
+import { safeReadJson } from "@/lib/utils";
 
 export default function ShortenerWorkspace({ compact = false }) {
     const { pick } = useLang();
@@ -40,9 +42,19 @@ export default function ShortenerWorkspace({ compact = false }) {
     const [error, setError] = useState(null);
     const [result, setResult] = useState(null);
     const [copied, setCopied] = useState(false);
+    const [copiedToken, setCopiedToken] = useState(false);
 
     const qrMountRef = useRef(null);
     const qrInstanceRef = useRef(null);
+    const copyTimerRef = useRef(null);
+    const tokenTimerRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            if (tokenTimerRef.current) clearTimeout(tokenTimerRef.current);
+        };
+    }, []);
 
     // Optional one-shot handoff from AI Campaign Planner (/ai -> /shorten)
     useEffect(() => {
@@ -103,6 +115,68 @@ export default function ShortenerWorkspace({ compact = false }) {
             return;
         }
 
+        let parsedExpiresIso;
+        if (expiresAt) {
+            const expDate = new Date(expiresAt);
+            if (Number.isNaN(expDate.getTime()) || expDate <= new Date()) {
+                setError(pick("Expiration date must be in the future.", "Tanggal kedaluwarsa harus di masa mendatang."));
+                return;
+            }
+            parsedExpiresIso = expDate.toISOString();
+        }
+
+        let parsedMaxClicks;
+        if (maxClicks.trim()) {
+            if (!/^\d+$/.test(maxClicks.trim())) {
+                setError(
+                    pick(
+                        "Max click limit must be a whole number between 1 and 1,000,000.",
+                        "Batas maksimal klik harus bilangan bulat antara 1 dan 1.000.000.",
+                    ),
+                );
+                return;
+            }
+            const num = Number.parseInt(maxClicks.trim(), 10);
+            if (num < 1 || num > 1_000_000) {
+                setError(
+                    pick(
+                        "Max click limit must be between 1 and 1,000,000.",
+                        "Batas maksimal klik harus antara 1 dan 1.000.000.",
+                    ),
+                );
+                return;
+            }
+            parsedMaxClicks = num;
+        }
+
+        if (password && (password.length < 4 || password.length > 72)) {
+            setError(
+                pick(
+                    "Link password must be between 4 and 72 characters.",
+                    "Kata sandi link harus antara 4 hingga 72 karakter.",
+                ),
+            );
+            return;
+        }
+
+        let normalizedIos;
+        if (iosUrl.trim()) {
+            normalizedIos = normalizeUrlInput(iosUrl, { allowImplicitHttps: true });
+            if (!normalizedIos) {
+                setError(pick("Enter a valid iOS override URL.", "Masukkan URL khusus iOS yang valid."));
+                return;
+            }
+        }
+
+        let normalizedAndroid;
+        if (androidUrl.trim()) {
+            normalizedAndroid = normalizeUrlInput(androidUrl, { allowImplicitHttps: true });
+            if (!normalizedAndroid) {
+                setError(pick("Enter a valid Android override URL.", "Masukkan URL khusus Android yang valid."));
+                return;
+            }
+        }
+
         const finalTarget = appendUtmParams(normalized, utm);
 
         setIsSubmitting(true);
@@ -112,11 +186,12 @@ export default function ShortenerWorkspace({ compact = false }) {
                 customSlug: customSlug.trim() || undefined,
                 qrType: "shortener",
                 label: label.trim() || undefined,
-                expiresAt: expiresAt ? new Date(expiresAt).toISOString() : undefined,
-                maxClicks: maxClicks ? Number.parseInt(maxClicks, 10) : undefined,
-                password: password.trim() || undefined,
-                iosUrl: iosUrl.trim() || undefined,
-                androidUrl: androidUrl.trim() || undefined,
+                expiresAt: parsedExpiresIso,
+                maxClicks: parsedMaxClicks,
+                // Preserve exact password characters (no .trim()) so unlock always matches
+                password: password || undefined,
+                iosUrl: normalizedIos,
+                androidUrl: normalizedAndroid,
             };
 
             const res = await fetch("/api/links", {
@@ -125,9 +200,9 @@ export default function ShortenerWorkspace({ compact = false }) {
                 body: JSON.stringify(payload),
                 signal: AbortSignal.timeout(10_000),
             });
-            const data = await res.json();
+            const data = await safeReadJson(res);
 
-            if (!res.ok) {
+            if (!res.ok || !data?.shortLink) {
                 setError(data?.message || pick("Could not shorten this link.", "Gagal memperpendek link ini."));
                 return;
             }
@@ -141,7 +216,7 @@ export default function ShortenerWorkspace({ compact = false }) {
                 qrType: "url",
                 mode: "dynamic",
                 shortLink: data.shortLink,
-                editToken: data.editToken,
+                editToken: data.editToken || undefined,
                 label: data.label,
                 encodedValue: shortUrl,
                 longLink: data.longLink,
@@ -164,7 +239,20 @@ export default function ShortenerWorkspace({ compact = false }) {
         try {
             await navigator.clipboard.writeText(result.shortUrl);
             setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // ignore
+        }
+    };
+
+    const handleCopyEditToken = async () => {
+        if (!result?.editToken) return;
+        try {
+            await navigator.clipboard.writeText(result.editToken);
+            setCopiedToken(true);
+            if (tokenTimerRef.current) clearTimeout(tokenTimerRef.current);
+            tokenTimerRef.current = setTimeout(() => setCopiedToken(false), 2200);
         } catch {
             // ignore
         }
@@ -172,24 +260,34 @@ export default function ShortenerWorkspace({ compact = false }) {
 
     const handleDownloadQr = async (ext) => {
         if (!result?.shortUrl) return;
-        const { default: QRCodeStyling } = await import("qr-code-styling");
-        const instance = new QRCodeStyling({
-            width: 1024,
-            height: 1024,
-            type: ext === "svg" ? "svg" : "canvas",
-            data: result.shortUrl,
-            margin: 32,
-            qrOptions: { errorCorrectionLevel: "M" },
-            dotsOptions: { color: "#141413", type: "rounded" },
-            cornersSquareOptions: { color: "#1D4ED8", type: "extra-rounded" },
-            cornersDotOptions: { color: "#1D4ED8", type: "dot" },
-            backgroundOptions: { color: "#FFFFFF" },
-        });
-        await instance.download({ extension: ext, name: `qrquick-${result.shortLink}` });
+        setError(null);
+        try {
+            const { default: QRCodeStyling } = await import("qr-code-styling");
+            const instance = new QRCodeStyling({
+                width: 1024,
+                height: 1024,
+                type: ext === "svg" ? "svg" : "canvas",
+                data: result.shortUrl,
+                margin: 32,
+                qrOptions: { errorCorrectionLevel: "M" },
+                dotsOptions: { color: "#141413", type: "rounded" },
+                cornersSquareOptions: { color: "#1D4ED8", type: "extra-rounded" },
+                cornersDotOptions: { color: "#1D4ED8", type: "dot" },
+                backgroundOptions: { color: "#FFFFFF" },
+            });
+            await instance.download({ extension: ext, name: `qrquick-${result.shortLink}` });
+        } catch {
+            setError(
+                pick(
+                    "Could not export companion QR file. Please try again.",
+                    "Gagal mengekspor file QR pendamping. Silakan coba lagi.",
+                ),
+            );
+        }
     };
 
     return (
-        <div className={`grid grid-cols-1 gap-6 ${compact ? "" : "lg:grid-cols-[minmax(0,1fr)_360px]"}`}>
+        <div className={`grid grid-cols-1 items-start gap-6 ${compact ? "" : "lg:grid-cols-[minmax(0,1fr)_360px]"}`}>
             {/* Left Form */}
             <form
                 onSubmit={handleSubmit}
@@ -256,11 +354,11 @@ export default function ShortenerWorkspace({ compact = false }) {
                             aria-expanded={showUtm}
                             className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-[var(--brand-accent)] hover:underline"
                         >
-                            {showUtm ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                            {showUtm ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
                             {pick("UTM Campaign Builder (optional)", "Pembuat Parameter UTM (opsional)")}
                         </button>
                         {showUtm ? (
-                            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <div className="animate-fade-slide-in mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                                 <div className="space-y-1">
                                     <label htmlFor="sh-utm-src" className="block text-xs font-medium text-[var(--ink-secondary)]">
                                         utm_source
@@ -313,7 +411,7 @@ export default function ShortenerWorkspace({ compact = false }) {
                                 aria-expanded={showControls}
                                 className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-[var(--brand-accent)] hover:underline"
                             >
-                                {showControls ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                                {showControls ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
                                 {pick(
                                     "Smart Routing, Password Gate & Limits (optional)",
                                     "Routing Perangkat, Kata Sandi & Batas Klik (opsional)",
@@ -321,7 +419,7 @@ export default function ShortenerWorkspace({ compact = false }) {
                             </button>
 
                             {showControls ? (
-                                <div className="mt-3 space-y-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4">
+                                <div className="animate-fade-slide-in mt-3 space-y-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4">
                                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                         <div className="space-y-1">
                                             <label htmlFor="sh-password" className="block text-xs font-medium text-[var(--ink-primary)]">
@@ -332,7 +430,7 @@ export default function ShortenerWorkspace({ compact = false }) {
                                                 type="password"
                                                 autoComplete="new-password"
                                                 className="qr-input text-sm"
-                                                placeholder="Optional"
+                                                placeholder={pick("Optional", "Opsional")}
                                                 value={password}
                                                 onChange={(e) => setPassword(e.target.value)}
                                             />
@@ -347,7 +445,7 @@ export default function ShortenerWorkspace({ compact = false }) {
                                                 min={1}
                                                 max={1000000}
                                                 className="qr-input text-sm tabular-nums"
-                                                placeholder="e.g. 500"
+                                                placeholder={pick("e.g. 500", "mis. 500")}
                                                 value={maxClicks}
                                                 onChange={(e) => setMaxClicks(e.target.value)}
                                             />
@@ -429,7 +527,7 @@ export default function ShortenerWorkspace({ compact = false }) {
             </form>
 
             {/* Right Result Proof Card */}
-            <aside className="proof-frame rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+            <aside className="proof-frame h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 lg:sticky lg:top-20">
                 <div className="flex items-center justify-between">
                     <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                         {pick("Short Link Proof", "Hasil Short Link")}
@@ -458,7 +556,7 @@ export default function ShortenerWorkspace({ compact = false }) {
                                 <button
                                     type="button"
                                     onClick={handleCopy}
-                                    className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-canvas)]"
+                                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-canvas)]"
                                 >
                                     {copied ? (
                                         <Check className="h-3.5 w-3.5 text-[var(--status-good)]" aria-hidden="true" />
@@ -477,8 +575,8 @@ export default function ShortenerWorkspace({ compact = false }) {
                                     </span>
                                 ) : null}
                                 {result.maxClicks ? (
-                                    <span className="rounded bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-secondary)]">
-                                        Max {result.maxClicks}
+                                    <span className="rounded bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                                        {pick(`Max ${result.maxClicks}`, `Maks ${result.maxClicks}`)}
                                     </span>
                                 ) : null}
                                 {result.iosUrl || result.androidUrl ? (
@@ -488,15 +586,39 @@ export default function ShortenerWorkspace({ compact = false }) {
                                     </span>
                                 ) : null}
                             </div>
+
+                            {result.editToken ? (
+                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
+                                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-secondary)]">
+                                        <KeyRound className="h-3 w-3 text-[var(--brand-accent)]" aria-hidden="true" />
+                                        {pick("Private edit token saved locally", "Token edit privat disimpan lokal")}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={handleCopyEditToken}
+                                        className="inline-flex min-h-9 items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-canvas)]"
+                                    >
+                                        {copiedToken ? (
+                                            <Check className="h-3 w-3 text-[var(--status-good)]" aria-hidden="true" />
+                                        ) : (
+                                            <Copy className="h-3 w-3" aria-hidden="true" />
+                                        )}
+                                        {copiedToken ? pick("Token copied", "Token disalin") : pick("Copy token", "Salin token")}
+                                    </button>
+                                </div>
+                            ) : null}
                         </div>
 
                         <div className="qr-paper-mat flex flex-col items-center rounded-xl border p-4">
-                            <div ref={qrMountRef} className="flex min-h-[196px] min-w-[196px] items-center justify-center" />
+                            <div
+                                ref={qrMountRef}
+                                className="flex min-h-[196px] w-full max-w-[196px] items-center justify-center [&_canvas]:h-auto [&_canvas]:max-w-full"
+                            />
                             <div className="mt-3 grid w-full grid-cols-2 gap-2">
                                 <button
                                     type="button"
                                     onClick={() => handleDownloadQr("png")}
-                                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#141413] px-3 text-xs font-semibold text-white hover:opacity-90"
+                                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[#141413] px-3 text-xs font-semibold text-white hover:opacity-90"
                                 >
                                     <Download className="h-3.5 w-3.5" aria-hidden="true" />
                                     PNG 1024px
@@ -504,7 +626,7 @@ export default function ShortenerWorkspace({ compact = false }) {
                                 <button
                                     type="button"
                                     onClick={() => handleDownloadQr("svg")}
-                                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#76736B] bg-white px-3 text-xs font-semibold text-[#141413] hover:bg-[#F7F6F2]"
+                                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#76736B] bg-white px-3 text-xs font-semibold text-[#141413] hover:bg-[#F7F6F2]"
                                 >
                                     <Download className="h-3.5 w-3.5" aria-hidden="true" />
                                     SVG

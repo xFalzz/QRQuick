@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, LogIn, Menu, X } from "lucide-react";
@@ -14,7 +14,38 @@ export default function SiteHeader() {
     const pathname = usePathname();
     const { t, pick } = useLang();
     const { data: session } = authClient.useSession();
-    const [mobileOpen, setMobileOpen] = useState(false);
+
+    // Tying open state to the active pathname automatically closes the drawer on any navigation
+    const [openForPath, setOpenForPath] = useState(null);
+    const mobileOpen = openForPath === pathname;
+    const menuButtonRef = useRef(null);
+
+    const closeDrawer = ({ restoreFocus = false } = {}) => {
+        setOpenForPath(null);
+        if (restoreFocus) {
+            requestAnimationFrame(() => menuButtonRef.current?.focus());
+        }
+    };
+
+    useEffect(() => {
+        if (!mobileOpen) return;
+
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+
+        const handleKeyDown = (event) => {
+            if (event.key === "Escape") {
+                setOpenForPath(null);
+                requestAnimationFrame(() => menuButtonRef.current?.focus());
+            }
+        };
+
+        window.addEventListener("keydown", handleKeyDown);
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            window.removeEventListener("keydown", handleKeyDown);
+        };
+    }, [mobileOpen]);
 
     const navItems = [
         { href: "/studio", label: t.nav.studio },
@@ -30,128 +61,147 @@ export default function SiteHeader() {
     const isSignedIn = Boolean(session?.user?.id);
 
     return (
-        <header className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-xs">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
-                <Link
-                    href="/"
-                    onClick={() => setMobileOpen(false)}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg pr-1 text-[var(--ink-primary)]"
-                >
-                    <BrandLogo size={32} />
-                    <span className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
-                        QRQuick
-                    </span>
-                </Link>
-
-                {/* Desktop Navigation */}
-                <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 lg:flex">
-                    {navItems.map((item) => {
-                        const active = pathname === item.href || pathname?.startsWith(`${item.href}/`);
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                aria-current={active ? "page" : undefined}
-                                className={`inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-medium transition-colors xl:px-2.5 xl:text-sm ${
-                                    active
-                                        ? "bg-[var(--brand-tint)] font-semibold text-[var(--brand-accent)]"
-                                        : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
-                                }`}
-                            >
-                                {item.label}
-                            </Link>
-                        );
-                    })}
-                </nav>
-
-                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <>
+            <header className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 backdrop-blur-md">
+                <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
                     <Link
-                        href={isSignedIn ? "/dashboard" : "/login"}
-                        className={`hidden min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors sm:inline-flex ${
-                            isSignedIn
-                                ? "bg-[var(--brand-solid)] text-white hover:bg-[var(--brand-solid-hover)]"
-                                : "border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
-                        }`}
+                        href="/"
+                        onClick={() => closeDrawer()}
+                        className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg pr-1 text-[var(--ink-primary)]"
                     >
-                        {isSignedIn ? (
-                            <>
-                                <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{pick("Dashboard", "Dashboard")}</span>
-                            </>
-                        ) : (
-                            <>
-                                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{pick("Sign In", "Masuk")}</span>
-                            </>
-                        )}
+                        <BrandLogo size={32} />
+                        <span className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
+                            QRQuick
+                        </span>
                     </Link>
-                    <LanguageToggle />
-                    <ThemeToggle />
-                    <button
-                        type="button"
-                        aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
-                        aria-expanded={mobileOpen}
-                        aria-controls="mobile-nav-drawer"
-                        onClick={() => setMobileOpen((v) => !v)}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] lg:hidden"
-                    >
-                        {mobileOpen ? (
-                            <X className="h-5 w-5" aria-hidden="true" />
-                        ) : (
-                            <Menu className="h-5 w-5" aria-hidden="true" />
-                        )}
-                    </button>
-                </div>
-            </div>
 
-            {/* Mobile Drawer */}
-            {mobileOpen ? (
-                <nav
-                    id="mobile-nav-drawer"
-                    aria-label="Mobile navigation"
-                    className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 lg:hidden"
-                >
-                    <div className="mb-2.5">
-                        <Link
-                            href={isSignedIn ? "/dashboard" : "/login"}
-                            onClick={() => setMobileOpen(false)}
-                            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-sm font-semibold text-white"
-                        >
-                            {isSignedIn ? (
-                                <>
-                                    <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-                                    <span>{pick("Open My Dashboard", "Buka Dashboard Saya")}</span>
-                                </>
-                            ) : (
-                                <>
-                                    <LogIn className="h-4 w-4" aria-hidden="true" />
-                                    <span>{pick("Sign In / Create Free Account", "Masuk / Daftar Akun Gratis")}</span>
-                                </>
-                            )}
-                        </Link>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    {/* Desktop Navigation */}
+                    <nav
+                        aria-label={pick("Primary navigation", "Navigasi utama")}
+                        className="hidden items-center gap-0.5 lg:flex"
+                    >
                         {navItems.map((item) => {
                             const active = pathname === item.href || pathname?.startsWith(`${item.href}/`);
                             return (
                                 <Link
                                     key={item.href}
                                     href={item.href}
-                                    onClick={() => setMobileOpen(false)}
                                     aria-current={active ? "page" : undefined}
-                                    className={`inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-medium ${
+                                    className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 text-xs font-medium transition-colors xl:px-2.5 xl:text-sm ${
                                         active
-                                            ? "border-[var(--brand-solid)] bg-[var(--brand-tint)] font-semibold text-[var(--brand-accent)]"
-                                            : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--ink-primary)]"
+                                            ? "bg-[var(--brand-tint)] font-semibold text-[var(--brand-accent)]"
+                                            : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
                                     }`}
                                 >
                                     {item.label}
                                 </Link>
                             );
                         })}
+                    </nav>
+
+                    <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                        <Link
+                            href={isSignedIn ? "/dashboard" : "/login"}
+                            className={`hidden min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-xs font-semibold transition-colors sm:inline-flex ${
+                                isSignedIn
+                                    ? "bg-[var(--brand-solid)] text-white hover:bg-[var(--brand-solid-hover)]"
+                                    : "border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                            }`}
+                        >
+                            {isSignedIn ? (
+                                <>
+                                    <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>{pick("Dashboard", "Dashboard")}</span>
+                                </>
+                            ) : (
+                                <>
+                                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>{pick("Sign In", "Masuk")}</span>
+                                </>
+                            )}
+                        </Link>
+                        <LanguageToggle />
+                        <ThemeToggle />
+                        <button
+                            ref={menuButtonRef}
+                            type="button"
+                            aria-label={
+                                mobileOpen
+                                    ? pick("Close navigation menu", "Tutup menu navigasi")
+                                    : pick("Open navigation menu", "Buka menu navigasi")
+                            }
+                            aria-expanded={mobileOpen}
+                            aria-controls="mobile-nav-drawer"
+                            onClick={() => setOpenForPath((prev) => (prev === pathname ? null : pathname))}
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] lg:hidden"
+                        >
+                            {mobileOpen ? (
+                                <X className="h-5 w-5" aria-hidden="true" />
+                            ) : (
+                                <Menu className="h-5 w-5" aria-hidden="true" />
+                            )}
+                        </button>
                     </div>
-                </nav>
+                </div>
+
+                {/* Mobile Drawer */}
+                {mobileOpen ? (
+                    <nav
+                        id="mobile-nav-drawer"
+                        aria-label={pick("Mobile navigation", "Navigasi seluler")}
+                        className="animate-fade-slide-in max-h-[calc(100dvh-4.25rem)] overflow-y-auto border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3.5 shadow-lg lg:hidden"
+                    >
+                        <div className="mb-3">
+                            <Link
+                                href={isSignedIn ? "/dashboard" : "/login"}
+                                onClick={() => closeDrawer()}
+                                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-solid-hover)]"
+                            >
+                                {isSignedIn ? (
+                                    <>
+                                        <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                                        <span>{pick("Open My Dashboard", "Buka Dashboard Saya")}</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <LogIn className="h-4 w-4" aria-hidden="true" />
+                                        <span>{pick("Sign In / Create Free Account", "Masuk / Daftar Akun Gratis")}</span>
+                                    </>
+                                )}
+                            </Link>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            {navItems.map((item) => {
+                                const active = pathname === item.href || pathname?.startsWith(`${item.href}/`);
+                                return (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        onClick={() => closeDrawer()}
+                                        aria-current={active ? "page" : undefined}
+                                        className={`inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-medium transition-colors ${
+                                            active
+                                                ? "border-[var(--brand-solid)] bg-[var(--brand-tint)] font-semibold text-[var(--brand-accent)]"
+                                                : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                                        }`}
+                                    >
+                                        {item.label}
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    </nav>
+                ) : null}
+            </header>
+
+            {/* Mobile Drawer Click-Outside Backdrop */}
+            {mobileOpen ? (
+                <div
+                    aria-hidden="true"
+                    onClick={() => closeDrawer({ restoreFocus: true })}
+                    className="fixed inset-0 top-[65px] z-30 bg-black/30 backdrop-blur-[1px] lg:hidden"
+                />
             ) : null}
-        </header>
+        </>
     );
 }

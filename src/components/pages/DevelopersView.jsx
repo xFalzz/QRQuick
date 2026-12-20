@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Activity, CheckCircle2, Code2, Cpu, RefreshCw, Terminal } from "lucide-react";
 import { useLang } from "@/components/LanguageProvider";
+import { safeReadJson } from "@/lib/utils";
 
 const CURL_CREATE = `curl -X POST https://qrquicks.vercel.app/api/links \\
   -H "Content-Type: application/json" \\
@@ -30,9 +31,9 @@ export default function DevelopersView() {
     const runHealthCheck = async () => {
         setChecking(true);
         try {
-            const res = await fetch("/api/health");
-            const data = await res.json();
-            setHealth({ ok: res.ok, ...data });
+            const res = await fetch("/api/health", { signal: AbortSignal.timeout(10_000) });
+            const data = await safeReadJson(res);
+            setHealth({ ok: res.ok, ...(data || { status: res.ok ? "ok" : "error" }) });
         } catch {
             setHealth({ ok: false, status: "unreachable" });
         } finally {
@@ -41,17 +42,57 @@ export default function DevelopersView() {
     };
 
     const endpoints = [
-        { method: "POST", path: "/api/links", limit: "25 req / min", desc: pick("Create a dynamic short link (supports customSlug, iosUrl, androidUrl, expiresAt, maxClicks, password).", "Membuat short link dinamis (mendukung customSlug, iosUrl, androidUrl, expiresAt, maxClicks, password).") },
-        { method: "GET", path: "/api/links/{shortCode}", limit: "60 req / min", desc: pick("Fetch link metadata and 30-day scan analytics (daily, devices, browsers, countries).", "Mengambil metadata link dan analitik scan 30 hari (harian, perangkat, browser, negara).") },
-        { method: "PATCH", path: "/api/links/{shortCode}", limit: "30 req / min", desc: pick("Update destination, routing, pause status, or password using X-Edit-Token header.", "Memperbarui URL tujuan, routing, status jeda, atau sandi dengan header X-Edit-Token.") },
-        { method: "DELETE", path: "/api/links/{shortCode}", limit: "30 req / min", desc: pick("Permanently delete a short link and its scan events using X-Edit-Token header.", "Menghapus permanen short link dan data scan-nya menggunakan header X-Edit-Token.") },
-        { method: "GET", path: "/api/health", limit: "Public", desc: pick("Check live database connectivity and server Gemini AI availability.", "Memeriksa konektivitas database dan ketersediaan Gemini AI di server.") },
+        {
+            method: "POST",
+            path: "/api/links",
+            limit: pick("25 req / min", "25 req / menit"),
+            desc: pick(
+                "Create a dynamic short link (supports customSlug, iosUrl, androidUrl, expiresAt, maxClicks, password).",
+                "Membuat short link dinamis (mendukung customSlug, iosUrl, androidUrl, expiresAt, maxClicks, password).",
+            ),
+        },
+        {
+            method: "GET",
+            path: "/api/links/{shortCode}",
+            limit: pick("60 req / min", "60 req / menit"),
+            desc: pick(
+                "Fetch link metadata and 30-day scan analytics (pass X-Edit-Token or owner session for password-protected links).",
+                "Mengambil metadata link dan analitik scan 30 hari (sertakan X-Edit-Token atau sesi pemilik untuk link ber-kata sandi).",
+            ),
+        },
+        {
+            method: "PATCH",
+            path: "/api/links/{shortCode}",
+            limit: pick("30 req / min", "30 req / menit"),
+            desc: pick(
+                "Update destination, routing, pause status, limits, or password using X-Edit-Token or owner session.",
+                "Memperbarui URL tujuan, routing, status jeda, batas klik, atau sandi dengan header X-Edit-Token atau sesi pemilik.",
+            ),
+        },
+        {
+            method: "DELETE",
+            path: "/api/links/{shortCode}",
+            limit: pick("30 req / min", "30 req / menit"),
+            desc: pick(
+                "Permanently delete a short link and its scan events using X-Edit-Token or owner session.",
+                "Menghapus permanen short link dan data scan-nya menggunakan header X-Edit-Token atau sesi pemilik.",
+            ),
+        },
+        {
+            method: "GET",
+            path: "/api/health",
+            limit: pick("Public", "Publik"),
+            desc: pick(
+                "Check live database connectivity and server Gemini AI availability.",
+                "Memeriksa konektivitas database dan ketersediaan Gemini AI di server.",
+            ),
+        },
     ];
 
     return (
         <div className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
             <span className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
-                REST API v1 · /llms.txt · Agent Ready
+                {pick("REST API v1 · /llms.txt · Agent Ready", "REST API v1 · /llms.txt · Siap AI Agent")}
             </span>
             <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-5xl">
                 {pick("Developers & AI Agent Integration", "Portal Developer & Integrasi AI Agent")}
@@ -73,26 +114,35 @@ export default function DevelopersView() {
                         </h2>
                         <p className="text-xs text-[var(--ink-secondary)]">
                             {health
-                                ? `Status: ${health.status} | DB: ${health.database} | AI: ${health.aiConfigured ? "enabled" : "standby"}`
-                                : pick("Ping GET /api/health to verify live PostgreSQL and AI runtime status.", "Ping GET /api/health untuk memeriksa koneksi PostgreSQL dan runtime AI.")}
+                                ? `Status: ${health.status} | DB: ${health.database || "-"} | AI: ${
+                                      health.aiConfigured ? pick("enabled", "aktif") : pick("standby", "siaga")
+                                  }`
+                                : pick(
+                                      "Ping GET /api/health to verify live PostgreSQL and AI runtime status.",
+                                      "Ping GET /api/health untuk memeriksa koneksi PostgreSQL dan runtime AI.",
+                                  )}
                         </p>
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
                         disabled={checking}
                         onClick={runHealthCheck}
                         className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)] disabled:opacity-50"
                     >
-                        {checking ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                        {checking ? (
+                            <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
                         {pick("Ping /api/health", "Uji /api/health")}
                     </button>
                     <a
                         href="/llms.txt"
                         className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-strong)] px-4 font-mono text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
                     >
-                        View /llms.txt
+                        {pick("View /llms.txt", "Lihat /llms.txt")}
                     </a>
                 </div>
             </div>
@@ -106,9 +156,9 @@ export default function DevelopersView() {
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-xs uppercase text-[var(--ink-secondary)]">
                             <tr>
-                                <th className="px-4 py-3">Method</th>
+                                <th className="px-4 py-3">{pick("Method", "Metode")}</th>
                                 <th className="px-4 py-3">Endpoint</th>
-                                <th className="px-4 py-3">Rate Limit</th>
+                                <th className="px-4 py-3">{pick("Rate Limit", "Batas Laju")}</th>
                                 <th className="px-4 py-3">{pick("Description", "Deskripsi")}</th>
                             </tr>
                         </thead>
@@ -168,8 +218,8 @@ export default function DevelopersView() {
                 </h2>
                 <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--ink-secondary)]">
                     {pick(
-                        "QRQuick exposes /llms.txt for automatic agent discovery and enforces strict JSON responses with RFC-style error codes (400, 403, 404, 409, 422, 429). Dedicated scoped API keys and a hosted MCP server for enterprise workspaces are planned alongside our account layer.",
-                        "QRQuick menyediakan /llms.txt untuk penemuan otomatis oleh AI agent dan mengembalikan respons JSON ketat lengkap dengan kode galat standar (400, 403, 404, 409, 422, 429). API key ber-scope dan server MCP terkelola dijadwalkan hadir bersama fase akun & dashboard.",
+                        "QRQuick exposes /llms.txt for automatic agent discovery and enforces strict JSON responses with RFC-style error codes (400, 403, 404, 409, 415, 422, 429). Dedicated scoped API keys and a hosted MCP server for enterprise workspaces are planned on the Business tier.",
+                        "QRQuick menyediakan /llms.txt untuk penemuan otomatis oleh AI agent dan mengembalikan respons JSON ketat lengkap dengan kode galat standar (400, 403, 404, 409, 415, 422, 429). API key ber-scope dan server MCP terkelola dijadwalkan hadir di paket Business.",
                     )}
                 </p>
                 <div className="mt-4">

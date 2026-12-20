@@ -5,14 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Lock, RefreshCw, ShieldCheck } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { getSafeNextPath } from "@/lib/url-validation";
 import { useLang } from "@/components/LanguageProvider";
 import BrandLogo from "@/components/BrandLogo";
-
-function getSafeNextPath(rawNext) {
-    if (typeof rawNext !== "string") return "/dashboard";
-    if (!rawNext.startsWith("/") || rawNext.startsWith("//")) return "/dashboard";
-    return rawNext;
-}
 
 export default function AuthForm({ mode = "login", nextPath = "/dashboard", googleEnabled = false }) {
     const router = useRouter();
@@ -66,7 +61,10 @@ export default function AuthForm({ mode = "login", nextPath = "/dashboard", goog
                 if (res?.error) {
                     setError(
                         res.error.message ||
-                            pick("Invalid email or password. Please check and try again.", "Email atau kata sandi salah. Silakan periksa kembali."),
+                            pick(
+                                "Invalid email or password. Please check and try again.",
+                                "Email atau kata sandi salah. Silakan periksa kembali.",
+                            ),
                     );
                     return;
                 }
@@ -84,10 +82,16 @@ export default function AuthForm({ mode = "login", nextPath = "/dashboard", goog
         setError(null);
         setSubmitting(true);
         try {
-            await authClient.signIn.social({
+            const res = await authClient.signIn.social({
                 provider: "google",
                 callbackURL: safeNext,
             });
+            if (res?.error) {
+                setError(
+                    res.error.message || pick("Google sign-in could not be started.", "Login Google gagal dimulai."),
+                );
+                setSubmitting(false);
+            }
         } catch {
             setError(pick("Google sign-in could not be started.", "Login Google gagal dimulai."));
             setSubmitting(false);
@@ -151,7 +155,7 @@ export default function AuthForm({ mode = "login", nextPath = "/dashboard", goog
                                 autoComplete="name"
                                 required
                                 className="qr-input"
-                                placeholder={pick("Rina Pratama", "Rina Pratama")}
+                                placeholder="Rina Pratama"
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                             />
@@ -194,7 +198,11 @@ export default function AuthForm({ mode = "login", nextPath = "/dashboard", goog
                             <button
                                 type="button"
                                 onClick={() => setShowPassword((v) => !v)}
-                                aria-label={showPassword ? "Hide password" : "Show password"}
+                                aria-label={
+                                    showPassword
+                                        ? pick("Hide password", "Sembunyikan kata sandi")
+                                        : pick("Show password", "Tampilkan kata sandi")
+                                }
                                 className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
                             >
                                 {showPassword ? (

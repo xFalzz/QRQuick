@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
     ArrowRight,
@@ -15,6 +15,43 @@ import {
     Upload,
 } from "lucide-react";
 import { useLang } from "@/components/LanguageProvider";
+import { safeReadJson } from "@/lib/utils";
+
+const MAX_AI_IMAGE_DIM = 1600;
+const ALLOWED_AI_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+async function compressPhotoForAi(file) {
+    // Downscale large camera photos client-side so base64 JSON stays well under Vercel's 4.5 MB limit
+    try {
+        const bitmap = await createImageBitmap(file);
+        const maxSide = Math.max(bitmap.width, bitmap.height);
+        const scale = maxSide > MAX_AI_IMAGE_DIM ? MAX_AI_IMAGE_DIM / maxSide : 1;
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(bitmap, 0, 0, width, height);
+        bitmap.close();
+
+        // Use JPEG 0.85 for photos/large images to keep payload compact and crisp for OCR
+        const outputMime = file.type === "image/png" && file.size < 900_000 ? "image/png" : "image/jpeg";
+        const dataUrl = outputMime === "image/jpeg" ? canvas.toDataURL("image/jpeg", 0.85) : canvas.toDataURL("image/png");
+        return { dataUrl, mimeType: outputMime };
+    } catch {
+        const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("Could not read file."));
+            reader.readAsDataURL(file);
+        });
+        return { dataUrl, mimeType: file.type };
+    }
+}
 
 export default function AiStudioWorkspace() {
     const router = useRouter();
@@ -22,6 +59,8 @@ export default function AiStudioWorkspace() {
 
     const [status, setStatus] = useState({ loaded: false, configured: false, limits: { perMinute: 8, perDay: 40 } });
     const [activeTab, setActiveTab] = useState("extract");
+    const tabRefs = useRef({});
+    const tabIds = ["extract", "brand", "campaign"];
 
     // Tab 1: Photo-to-QR Magic
     const [extractKind, setExtractKind] = useState("vcard");
@@ -31,7 +70,8 @@ export default function AiStudioWorkspace() {
     // Tab 2: Brand-DNA Auto-Styler
     const [brandName, setBrandName] = useState("");
     const [industry, setIndustry] = useState("");
-    const [mood, setMood] = useState("clean, modern, trustworthy");
+    const [customMood, setCustomMood] = useState("");
+    const [moodTouched, setMoodTouched] = useState(false);
     const [brandResult, setBrandResult] = useState(null);
 
     // Tab 3: Campaign & UTM Planner
@@ -42,10 +82,29 @@ export default function AiStudioWorkspace() {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
 
+    const defaultMood = pick("clean, modern, trustworthy", "bersih, modern, terpercaya");
+    const activeMood = moodTouched ? customMood : defaultMood;
+
+    const handleTabKeyDown = (event, currentIndex) => {
+        let nextIndex = null;
+        if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabIds.length;
+        else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabIds.length) % tabIds.length;
+        else if (event.key === "Home") nextIndex = 0;
+        else if (event.key === "End") nextIndex = tabIds.length - 1;
+
+        if (nextIndex !== null) {
+            event.preventDefault();
+            const nextId = tabIds[nextIndex];
+            setActiveTab(nextId);
+            setError(null);
+            tabRefs.current[nextId]?.focus();
+        }
+    };
+
     useEffect(() => {
         let active = true;
         fetch("/api/ai/status")
-            .then((r) => r.json())
+            .then((r) => safeReadJson(r))
             .then((data) => {
                 if (!active) return;
                 setStatus({
@@ -70,38 +129,58 @@ export default function AiStudioWorkspace() {
             setError(pick("Choose a photo first (PNG, JPG, or WEBP).", "Pilih foto terlebih dahulu (PNG, JPG, atau WEBP)."));
             return;
         }
-        if (extractFile.size > 4 * 1024 * 1024) {
-            setError(pick("Image must be 4 MB or smaller.", "Ukuran gambar maksimal 4 MB."));
+        if (!ALLOWED_AI_MIMES.has(extractFile.type)) {
+            setError(pick("Only PNG, JPG, or WEBP photos are supported.", "Hanya foto PNG, JPG, atau WEBP yang didukung."));
+            return;
+        }
+        if (extractFile.size > 10 * 1024 * 1024) {
+            setError(pick("Image must be 10 MB or smaller.", "Ukuran gambar maksimal 10 MB."));
             return;
         }
 
         setIsLoading(true);
         try {
-            const base64 = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(String(reader.result || ""));
-                reader.onerror = () => reject(new Error("Could not read file."));
-                reader.readAsDataURL(extractFile);
-            });
+            const { dataUrl, mimeType } = await compressPhotoForAi(extractFile);
+            if (dataUrl.length > 4_100_000) {
+                setError(
+                    pick(
+                        "Compressed photo is still too large. Please crop or choose a smaller image.",
+                        "Foto setelah kompresi masih terlalu besar. Potong atau pilih gambar yang lebih kecil.",
+                    ),
+                );
+                return;
+            }
 
             const res = await fetch("/api/ai/extract", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     kind: extractKind,
-                    mimeType: extractFile.type,
-                    imageBase64: base64,
+                    mimeType,
+                    imageBase64: dataUrl,
                 }),
                 signal: AbortSignal.timeout(25_000),
             });
-            const data = await res.json();
-            if (!res.ok) {
-                setError(data?.message || "Extraction failed.");
+            const data = await safeReadJson(res);
+            if (!res.ok || !data?.data) {
+                setError(
+                    data?.message ||
+                        pick("Extraction failed. Please try another photo.", "Ekstraksi gagal. Silakan coba foto lain."),
+                );
                 return;
             }
             setExtractResult(data);
-        } catch {
-            setError(pick("Could not reach the AI extraction endpoint.", "Tidak dapat menghubungi layanan ekstraksi AI."));
+        } catch (err) {
+            if (err instanceof DOMException && err.name === "TimeoutError") {
+                setError(
+                    pick(
+                        "AI extraction timed out. Please try again with a clearer photo.",
+                        "Ekstraksi AI habis waktu. Silakan coba lagi dengan foto yang lebih jelas.",
+                    ),
+                );
+            } else {
+                setError(pick("Could not reach the AI extraction endpoint.", "Tidak dapat menghubungi layanan ekstraksi AI."));
+            }
         } finally {
             setIsLoading(false);
         }
@@ -123,19 +202,26 @@ export default function AiStudioWorkspace() {
                 body: JSON.stringify({
                     brandName,
                     industry,
-                    mood,
+                    mood: activeMood,
                     language: lang,
                 }),
-                signal: AbortSignal.timeout(20_000),
+                signal: AbortSignal.timeout(22_000),
             });
-            const data = await res.json();
-            if (!res.ok) {
-                setError(data?.message || "Style generation failed.");
+            const data = await safeReadJson(res);
+            if (!res.ok || !data?.style) {
+                setError(
+                    data?.message ||
+                        pick("Style generation failed. Please try again.", "Pembuatan gaya gagal. Silakan coba lagi."),
+                );
                 return;
             }
             setBrandResult(data);
-        } catch {
-            setError(pick("Could not reach the Brand-DNA endpoint.", "Tidak dapat menghubungi layanan Brand-DNA AI."));
+        } catch (err) {
+            if (err instanceof DOMException && err.name === "TimeoutError") {
+                setError(pick("AI request timed out. Please try again.", "Permintaan AI habis waktu. Silakan coba lagi."));
+            } else {
+                setError(pick("Could not reach the Brand-DNA endpoint.", "Tidak dapat menghubungi layanan Brand-DNA AI."));
+            }
         } finally {
             setIsLoading(false);
         }
@@ -147,8 +233,8 @@ export default function AiStudioWorkspace() {
         if (!baseUrl.trim() || brief.trim().length < 8) {
             setError(
                 pick(
-                    "Enter a valid destination URL and a short campaign brief.",
-                    "Masukkan URL tujuan yang valid dan ringkasan kampanye singkat.",
+                    "Enter a valid destination URL and a short campaign brief (min 8 characters).",
+                    "Masukkan URL tujuan yang valid dan ringkasan kampanye singkat (min 8 karakter).",
                 ),
             );
             return;
@@ -164,16 +250,23 @@ export default function AiStudioWorkspace() {
                     brief,
                     language: lang,
                 }),
-                signal: AbortSignal.timeout(20_000),
+                signal: AbortSignal.timeout(22_000),
             });
-            const data = await res.json();
-            if (!res.ok) {
-                setError(data?.message || "Campaign draft failed.");
+            const data = await safeReadJson(res);
+            if (!res.ok || !data?.items) {
+                setError(
+                    data?.message ||
+                        pick("Campaign draft failed. Please try again.", "Penyusunan draf kampanye gagal. Silakan coba lagi."),
+                );
                 return;
             }
             setCampaignResult(data);
-        } catch {
-            setError(pick("Could not reach the Campaign Planner endpoint.", "Tidak dapat menghubungi layanan AI Campaign Planner."));
+        } catch (err) {
+            if (err instanceof DOMException && err.name === "TimeoutError") {
+                setError(pick("AI request timed out. Please try again.", "Permintaan AI habis waktu. Silakan coba lagi."));
+            } else {
+                setError(pick("Could not reach the Campaign Planner endpoint.", "Tidak dapat menghubungi layanan AI Campaign Planner."));
+            }
         } finally {
             setIsLoading(false);
         }
@@ -203,6 +296,12 @@ export default function AiStudioWorkspace() {
         }
         router.push("/shorten");
     };
+
+    const tabs = [
+        { id: "extract", label: pick("Photo-to-QR Vision", "Foto ke QR (Vision)"), icon: Camera },
+        { id: "brand", label: pick("Brand-DNA Styler", "Gaya Brand-DNA"), icon: Palette },
+        { id: "campaign", label: pick("Campaign & UTM Planner", "Perencana Kampanye & UTM"), icon: Target },
+    ];
 
     return (
         <div className="space-y-6">
@@ -249,25 +348,28 @@ export default function AiStudioWorkspace() {
                 </div>
             </div>
 
-            {/* Mode Tabs */}
+            {/* Mode Tabs (WAI-ARIA Roving Tabindex) */}
             <div
                 role="tablist"
-                aria-label="Gemini AI Studio tools"
+                aria-label={pick("Gemini AI Studio tools", "Alat Gemini AI Studio")}
                 className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5"
             >
-                {[
-                    { id: "extract", label: pick("Photo-to-QR Vision", "Foto ke QR (Vision)"), icon: Camera },
-                    { id: "brand", label: pick("Brand-DNA Styler", "Gaya Brand-DNA"), icon: Palette },
-                    { id: "campaign", label: pick("Campaign & UTM Planner", "Perencana Kampanye & UTM"), icon: Target },
-                ].map((tab) => {
+                {tabs.map((tab, index) => {
                     const Icon = tab.icon;
                     const selected = activeTab === tab.id;
                     return (
                         <button
                             key={tab.id}
+                            id={`ai-tab-${tab.id}`}
+                            ref={(el) => {
+                                tabRefs.current[tab.id] = el;
+                            }}
                             type="button"
                             role="tab"
                             aria-selected={selected}
+                            aria-controls={`ai-panel-${tab.id}`}
+                            tabIndex={selected ? 0 : -1}
+                            onKeyDown={(e) => handleTabKeyDown(e, index)}
                             onClick={() => {
                                 setActiveTab(tab.id);
                                 setError(null);
@@ -296,7 +398,12 @@ export default function AiStudioWorkspace() {
 
             {/* Tab 1: Photo-to-QR */}
             {activeTab === "extract" ? (
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div
+                    id="ai-panel-extract"
+                    role="tabpanel"
+                    aria-labelledby="ai-tab-extract"
+                    className="grid grid-cols-1 gap-6 lg:grid-cols-2"
+                >
                     <form
                         onSubmit={handleExtract}
                         className="space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
@@ -328,12 +435,12 @@ export default function AiStudioWorkspace() {
                         </div>
 
                         <div className="space-y-1.5">
-                            <label htmlFor="ai-photo-input" className="block text-sm font-medium text-[var(--ink-primary)]">
-                                {pick("Photo (PNG, JPG, WEBP, max 4 MB)", "Foto (PNG, JPG, WEBP, maks 4 MB)")}
-                            </label>
+                            <p className="block text-sm font-medium text-[var(--ink-primary)]">
+                                {pick("Photo (PNG, JPG, WEBP, auto-optimized)", "Foto (PNG, JPG, WEBP, dioptimalkan otomatis)")}
+                            </p>
                             <label
                                 htmlFor="ai-photo-input"
-                                className="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] p-4 text-center hover:border-[var(--brand-accent)]"
+                                className="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] p-4 text-center hover:border-[var(--brand-accent)] focus-within:ring-2 focus-within:ring-[var(--brand-accent)] focus-within:ring-offset-2"
                             >
                                 <Upload className="h-5 w-5 text-[var(--ink-secondary)]" aria-hidden="true" />
                                 <span className="mt-1.5 text-xs font-semibold text-[var(--ink-primary)]">
@@ -354,7 +461,11 @@ export default function AiStudioWorkspace() {
                             disabled={isLoading || !extractFile}
                             className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-solid)] px-5 text-sm font-semibold text-white hover:bg-[var(--brand-solid-hover)] disabled:opacity-45"
                         >
-                            {isLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                            {isLoading ? (
+                                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            ) : (
+                                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                            )}
                             {isLoading ? pick("Analyzing photo...", "Menganalisis foto...") : pick("Extract with Gemini Vision", "Ekstrak dengan Gemini Vision")}
                         </button>
                     </form>
@@ -405,7 +516,12 @@ export default function AiStudioWorkspace() {
 
             {/* Tab 2: Brand-DNA Auto-Styler */}
             {activeTab === "brand" ? (
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div
+                    id="ai-panel-brand"
+                    role="tabpanel"
+                    aria-labelledby="ai-tab-brand"
+                    className="grid grid-cols-1 gap-6 lg:grid-cols-2"
+                >
                     <form
                         onSubmit={handleBrandStyle}
                         className="space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
@@ -458,8 +574,11 @@ export default function AiStudioWorkspace() {
                                 id="ai-brand-mood"
                                 type="text"
                                 className="qr-input"
-                                value={mood}
-                                onChange={(e) => setMood(e.target.value)}
+                                value={activeMood}
+                                onChange={(e) => {
+                                    setMoodTouched(true);
+                                    setCustomMood(e.target.value);
+                                }}
                             />
                         </div>
 
@@ -468,7 +587,11 @@ export default function AiStudioWorkspace() {
                             disabled={isLoading}
                             className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-solid)] px-5 text-sm font-semibold text-white hover:bg-[var(--brand-solid-hover)] disabled:opacity-45"
                         >
-                            {isLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                            {isLoading ? (
+                                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            ) : (
+                                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                            )}
                             {isLoading ? pick("Designing palette...", "Menyusun palet...") : pick("Generate Brand QR Style", "Buat Gaya QR Brand")}
                         </button>
                     </form>
@@ -482,12 +605,12 @@ export default function AiStudioWorkspace() {
                             <div className="mt-4 space-y-4">
                                 <div className="grid grid-cols-3 gap-3">
                                     {[
-                                        { label: "Modules", hex: brandResult.style.dotsColor },
-                                        { label: "Corners", hex: brandResult.style.cornerColor },
-                                        { label: "Paper", hex: brandResult.style.bgColor },
+                                        { key: "modules", label: pick("Modules", "Modul"), hex: brandResult.style.dotsColor },
+                                        { key: "corners", label: pick("Corners", "Sudut"), hex: brandResult.style.cornerColor },
+                                        { key: "paper", label: pick("Paper", "Latar"), hex: brandResult.style.bgColor },
                                     ].map((swatch) => (
                                         <div
-                                            key={swatch.label}
+                                            key={swatch.key}
                                             className="rounded-lg border border-[var(--border-hairline)] p-2.5 text-center"
                                         >
                                             <div
@@ -513,9 +636,9 @@ export default function AiStudioWorkspace() {
                                         {pick("Suggested Print CTA Captions", "Saran Teks CTA Cetak")}
                                     </p>
                                     <div className="flex flex-wrap gap-2">
-                                        {brandResult.style.captions.map((cap) => (
+                                        {brandResult.style.captions.map((cap, idx) => (
                                             <button
-                                                key={cap}
+                                                key={`${idx}-${cap}`}
                                                 type="button"
                                                 onClick={() =>
                                                     handoffToStudio({
@@ -533,7 +656,7 @@ export default function AiStudioWorkspace() {
                                                         },
                                                     })
                                                 }
-                                                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
+                                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
                                             >
                                                 <span>{cap}</span>
                                                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -556,7 +679,12 @@ export default function AiStudioWorkspace() {
 
             {/* Tab 3: Campaign & UTM Planner */}
             {activeTab === "campaign" ? (
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div
+                    id="ai-panel-campaign"
+                    role="tabpanel"
+                    aria-labelledby="ai-tab-campaign"
+                    className="grid grid-cols-1 gap-6 lg:grid-cols-2"
+                >
                     <form
                         onSubmit={handleCampaign}
                         className="space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
@@ -609,7 +737,11 @@ export default function AiStudioWorkspace() {
                             disabled={isLoading}
                             className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-solid)] px-5 text-sm font-semibold text-white hover:bg-[var(--brand-solid-hover)] disabled:opacity-45"
                         >
-                            {isLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                            {isLoading ? (
+                                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            ) : (
+                                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                            )}
                             {isLoading ? pick("Drafting campaign...", "Menyusun draf kampanye...") : pick("Draft Campaign Links", "Susun Draf Link Kampanye")}
                         </button>
                     </form>
@@ -621,9 +753,9 @@ export default function AiStudioWorkspace() {
 
                         {campaignResult?.items?.length ? (
                             <div className="mt-4 space-y-3">
-                                {campaignResult.items.map((item) => (
+                                {campaignResult.items.map((item, idx) => (
                                     <div
-                                        key={`${item.alias}-${item.channel}`}
+                                        key={`${idx}-${item.alias}-${item.channel}`}
                                         className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5"
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -642,7 +774,7 @@ export default function AiStudioWorkspace() {
                                             <button
                                                 type="button"
                                                 onClick={() => handoffToShortener(item)}
-                                                className="inline-flex min-h-9 items-center gap-1 rounded-md bg-[var(--brand-solid)] px-3 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)]"
+                                                className="inline-flex min-h-11 items-center gap-1 rounded-md bg-[var(--brand-solid)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)]"
                                             >
                                                 {pick("Create in Shortener", "Buat di Shortener")}
                                                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

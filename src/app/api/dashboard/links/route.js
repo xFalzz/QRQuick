@@ -20,7 +20,11 @@ export async function GET(request) {
 
     try {
         const prisma = getPrisma();
-        const [links, waitlistEntries] = await Promise.all([
+        const waitlistWhere = session.user.emailVerified
+            ? { OR: [{ userId: session.user.id }, { email: session.user.email.toLowerCase() }] }
+            : { userId: session.user.id };
+
+        const [links, agg, activeLinksCount, protectedLinksCount, waitlistEntries] = await Promise.all([
             prisma.link.findMany({
                 where: { userId: session.user.id },
                 select: {
@@ -42,8 +46,22 @@ export async function GET(request) {
                 orderBy: { createdAt: "desc" },
                 take: 100,
             }),
+            prisma.link.aggregate({
+                where: { userId: session.user.id },
+                _count: { _all: true },
+                _sum: { clicks: true },
+            }),
+            prisma.link.count({
+                where: { userId: session.user.id, isActive: true },
+            }),
+            prisma.link.count({
+                where: {
+                    userId: session.user.id,
+                    OR: [{ passwordHash: { not: null } }, { iosUrl: { not: null } }, { androidUrl: { not: null } }],
+                },
+            }),
             prisma.planWaitlist.findMany({
-                where: { email: session.user.email.toLowerCase() },
+                where: waitlistWhere,
                 select: {
                     id: true,
                     plan: true,
@@ -58,10 +76,6 @@ export async function GET(request) {
             hasPassword: Boolean(passwordHash),
         }));
 
-        const totalClicks = safeLinks.reduce((sum, item) => sum + item.clicks, 0);
-        const activeLinks = safeLinks.filter((item) => item.isActive).length;
-        const protectedLinks = safeLinks.filter((item) => item.hasPassword || item.iosUrl || item.androidUrl).length;
-
         return NextResponse.json(
             {
                 user: {
@@ -71,17 +85,17 @@ export async function GET(request) {
                     plan: session.user.plan || "free",
                 },
                 stats: {
-                    totalLinks: safeLinks.length,
-                    activeLinks,
-                    totalClicks,
-                    protectedLinks,
+                    totalLinks: agg._count._all,
+                    activeLinks: activeLinksCount,
+                    totalClicks: agg._sum.clicks || 0,
+                    protectedLinks: protectedLinksCount,
                 },
                 links: safeLinks,
                 waitlist: waitlistEntries,
             },
             {
                 status: 200,
-                headers: { "Cache-Control": "no-store" },
+                headers: { "Cache-Control": "private, no-store" },
             },
         );
     } catch (error) {

@@ -6,6 +6,8 @@ import { X } from "lucide-react";
 import TrackingPanel from "./TrackingPanel";
 import LocalHistoryPanel from "@/features/qr-studio/LocalHistoryPanel";
 import { loadHistory, removeHistoryEntry, subscribeHistory } from "@/features/qr-studio/history-store";
+import { getFormSectionForType } from "@/lib/qr-payloads";
+import { getPreferredScrollBehavior } from "@/lib/utils";
 import { useLang } from "@/components/LanguageProvider";
 
 const EMPTY_HISTORY = [];
@@ -28,15 +30,44 @@ export default function TrackPageClient({ initialCode = "" }) {
     }, [toast]);
 
     const handleRestoreToStudio = (item) => {
+        const qrType = item.qrType || "url";
+        const formSection = getFormSectionForType(qrType);
+        const fallbackValue = item.longLink || item.encodedValue || "";
+
+        let formPatch = item.formData;
+        if (!formPatch) {
+            if (formSection === "url" || formSection === "text") {
+                formPatch = { value: fallbackValue };
+            } else if (formSection === "apps" || formSection === "file") {
+                formPatch = { url: fallbackValue };
+            }
+        }
+
+        const shortLinkResult =
+            item.mode === "dynamic" && item.shortLink
+                ? {
+                      id: item.id,
+                      shortLink: item.shortLink,
+                      shortUrl: item.encodedValue,
+                      longLink: item.longLink,
+                      editToken: item.editToken,
+                      label: item.label,
+                      isActive: item.isActive,
+                  }
+                : undefined;
+
         try {
             sessionStorage.setItem(
                 "qrquick_studio_handoff",
                 JSON.stringify({
-                    qrType: item.qrType || "url",
+                    source: "history",
+                    qrType,
                     qrMode: item.mode || "static",
-                    formSection: item.qrType === "text" ? "text" : "url",
-                    formPatch: { value: item.longLink || item.encodedValue || "" },
+                    formSection,
+                    formPatch,
                     designPatch: item.design || undefined,
+                    encodedValue: item.encodedValue || undefined,
+                    shortLinkResult,
                 }),
             );
         } catch {
@@ -51,7 +82,7 @@ export default function TrackPageClient({ initialCode = "" }) {
                 <div
                     role={toast.type === "error" ? "alert" : "status"}
                     aria-live="polite"
-                    className={`fixed bottom-4 right-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${
+                    className={`animate-toast-in fixed inset-x-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg sm:inset-x-auto sm:right-4 sm:max-w-sm ${
                         toast.type === "error"
                             ? "border-[var(--status-danger)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
                             : "border-[var(--status-good)] bg-[var(--status-good-bg)] text-[var(--status-good)]"
@@ -61,8 +92,8 @@ export default function TrackPageClient({ initialCode = "" }) {
                     <button
                         type="button"
                         onClick={() => setToast(null)}
-                        aria-label="Dismiss notification"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/10"
+                        aria-label={pick("Dismiss notification", "Tutup notifikasi")}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md hover:bg-black/10"
                     >
                         <X className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -95,7 +126,7 @@ export default function TrackPageClient({ initialCode = "" }) {
                     onRestore={handleRestoreToStudio}
                     onInspect={(code) => {
                         setActiveCode(code);
-                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        window.scrollTo({ top: 0, behavior: getPreferredScrollBehavior() });
                     }}
                     onRemove={(id) => {
                         removeHistoryEntry(id);

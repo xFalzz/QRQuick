@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
-import { checkRateLimit, getClientIp, hashDailyVisitor } from "@/lib/security";
+import { checkRateLimit, getClientIp, hashDailyVisitor, isJsonContentType } from "@/lib/security";
 
 const reportSchema = z.object({
     shortLink: z.string().trim().max(64).optional().nullable(),
@@ -11,6 +11,13 @@ const reportSchema = z.object({
 });
 
 export async function POST(request) {
+    if (!isJsonContentType(request.headers)) {
+        return NextResponse.json(
+            { code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type must be application/json." },
+            { status: 415 },
+        );
+    }
+
     const ip = getClientIp(request.headers);
     const rate = checkRateLimit(`report:post:${ip}`, { limit: 5, windowMs: 10 * 60_000 });
     if (!rate.allowed) {

@@ -15,16 +15,17 @@ function createPrismaClient() {
         throw new Error("DATABASE_URL is not configured.");
     }
 
-    const pool =
-        globalForPrisma.__qrquickPgPool ??
-        new Pool({
+    let pool = globalForPrisma.__qrquickPgPool;
+    if (!pool) {
+        pool = new Pool({
             connectionString,
             max: 5,
             idleTimeoutMillis: 10_000,
             connectionTimeoutMillis: 8_000,
         });
-
-    if (process.env.NODE_ENV !== "production") {
+        pool.on("error", (err) => {
+            console.error("Unexpected idle PostgreSQL pool error:", err);
+        });
         globalForPrisma.__qrquickPgPool = pool;
     }
 
