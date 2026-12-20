@@ -292,7 +292,7 @@ export default function ShortenerWorkspace({ compact = false }) {
             <form
                 onSubmit={handleSubmit}
                 noValidate
-                className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6"
+                className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-6"
             >
                 <div className="space-y-4">
                     <div className="space-y-1.5">

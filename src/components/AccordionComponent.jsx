@@ -50,18 +50,18 @@ export default function AccordionComponent() {
     const { pick } = useLang();
 
     return (
-        <section id="faq" className="mx-auto mt-20 max-w-4xl px-4 sm:px-6">
-            <h2 className="font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
+        <section id="faq" className="mx-auto mt-12 max-w-4xl px-4 sm:mt-20 sm:px-6">
+            <h2 className="font-[family-name:var(--font-display)] text-[1.75rem] leading-[1.1] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
                 {pick("Frequently asked questions", "Pertanyaan yang sering diajukan")}
             </h2>
-            <p className="mt-2 text-base text-[var(--ink-secondary)]">
+            <p className="mt-2 text-sm text-[var(--ink-secondary)] sm:text-base">
                 {pick(
                     "Practical answers on print quality, static vs dynamic codes, QRIS safety, and AI security.",
                     "Jawaban praktis mengenai kualitas cetak, kode statis vs dinamis, keamanan QRIS, dan proteksi AI.",
                 )}
             </p>
 
-            <div className="mt-6 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 sm:px-6">
+            <div className="mt-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 sm:mt-6 sm:px-6">
                 <Accordion type="single" collapsible className="w-full">
                     {FAQ_ITEMS.map((item) => (
                         <AccordionItem key={item.id} value={item.id} className="last:border-b-0">

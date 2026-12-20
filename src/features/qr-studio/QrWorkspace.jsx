@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
     AppWindow,
+    ArrowDown,
+    ArrowUp,
     BarChart3,
     Calendar,
     Clock,
@@ -92,6 +94,7 @@ export default function QrWorkspace({
     const history = useSyncExternalStore(subscribeHistory, loadHistory, () => EMPTY_HISTORY);
     const [trackingTargetCode, setTrackingTargetCode] = useState("");
     const [toast, setToast] = useState(null);
+    const [proofInView, setProofInView] = useState(false);
     const tabRefs = useRef({});
     const tabIds = ["studio", "tracking", "history"];
 
@@ -119,6 +122,30 @@ export default function QrWorkspace({
         const t = setTimeout(() => setToast(null), 4000);
         return () => clearTimeout(t);
     }, [toast]);
+
+    // Track whether the Print Proof card is visible on mobile/tablet so the floating bar toggles Jump <-> Edit
+    useEffect(() => {
+        if (activeTab !== "studio" || typeof IntersectionObserver === "undefined") return;
+        const target = document.getElementById("qr-print-proof");
+        if (!target) return;
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                setProofInView(Boolean(entry?.isIntersecting));
+            },
+            { threshold: 0.2 },
+        );
+        observer.observe(target);
+        return () => observer.disconnect();
+    }, [activeTab]);
+
+    const scrollToTarget = (elementId) => {
+        if (typeof document === "undefined") return;
+        const prefersReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+        document.getElementById(elementId)?.scrollIntoView({
+            behavior: prefersReduced ? "auto" : "smooth",
+            block: "start",
+        });
+    };
 
     // Apply optional one-shot handoff from AI Studio (/ai -> /studio) or Track History (/track -> /studio)
     useEffect(() => {
@@ -414,13 +441,13 @@ export default function QrWorkspace({
     };
 
     return (
-        <section id="studio" className="mx-auto mt-8 max-w-6xl px-4 sm:px-6">
+        <section id="studio" className="mx-auto mt-6 max-w-6xl px-4 pb-20 sm:mt-8 sm:px-6 lg:pb-0">
             {/* Accessible Inline Toast Banner */}
             {toast ? (
                 <div
                     role={toast.type === "error" ? "alert" : "status"}
                     aria-live="polite"
-                    className={`animate-toast-in fixed inset-x-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg sm:inset-x-auto sm:right-4 sm:w-full sm:max-w-sm ${
+                    className={`animate-toast-in fixed inset-x-4 bottom-20 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg sm:inset-x-auto sm:right-4 sm:w-full sm:max-w-sm lg:bottom-4 ${
                         toast.type === "error"
                             ? "border-[var(--status-danger)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
                             : "border-[var(--status-good)] bg-[var(--status-good-bg)] text-[var(--status-good)]"
@@ -438,16 +465,16 @@ export default function QrWorkspace({
                 </div>
             ) : null}
 
-            {/* Accessible Workspace Mode Tabs */}
+            {/* Accessible Workspace Mode Tabs (single-row segmented bar on phones) */}
             <div
                 role="tablist"
                 aria-label={pick("QRQuick workspace views", "Tampilan workspace QRQuick")}
-                className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5"
+                className="grid w-full grid-cols-3 gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 sm:inline-flex sm:w-auto sm:gap-1.5"
             >
                 {[
-                    { id: "studio", label: pick("QR Studio", "QR Studio"), icon: QrCode },
-                    { id: "tracking", label: pick("Tracking & Scanner", "Lacak & Pindai"), icon: BarChart3 },
-                    { id: "history", label: pick(`History (${history.length})`, `Riwayat (${history.length})`), icon: Clock },
+                    { id: "studio", label: pick("QR Studio", "QR Studio"), shortLabel: pick("Studio", "Studio"), icon: QrCode },
+                    { id: "tracking", label: pick("Tracking & Scanner", "Lacak & Pindai"), shortLabel: pick("Track", "Lacak"), icon: BarChart3 },
+                    { id: "history", label: pick(`History (${history.length})`, `Riwayat (${history.length})`), shortLabel: pick(`Saved (${history.length})`, `Riwayat (${history.length})`), icon: Clock },
                 ].map((tab, index) => {
                     const Icon = tab.icon;
                     const selected = activeTab === tab.id;
@@ -465,14 +492,15 @@ export default function QrWorkspace({
                             aria-controls={`panel-${tab.id}`}
                             onClick={() => setActiveTab(tab.id)}
                             onKeyDown={(e) => handleTabKeyDown(e, index)}
-                            className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors ${
+                            className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
                                 selected
                                     ? "bg-[var(--brand-solid)] text-white"
                                     : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
                             }`}
                         >
-                            <Icon className="h-4 w-4" aria-hidden="true" />
-                            <span>{tab.label}</span>
+                            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span className="truncate sm:hidden">{tab.shortLabel}</span>
+                            <span className="hidden sm:inline">{tab.label}</span>
                         </button>
                     );
                 })}
@@ -484,17 +512,17 @@ export default function QrWorkspace({
                 role="tabpanel"
                 aria-labelledby="tab-studio"
                 hidden={activeTab !== "studio"}
-                className="mt-6"
+                className="mt-5 sm:mt-6"
             >
                 <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_390px]">
                     {/* Left Column: Type Grid + Mode + Form + Design */}
-                    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
-                        {/* Symmetric 14-Type Selector (lg:grid-cols-4 xl:grid-cols-7 prevents label clipping at 1024px) */}
+                    <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-6">
+                        {/* Symmetric 14-Type Selector (3 cols on mobile cuts vertical sprawl cleanly while keeping >=48px targets) */}
                         <div className="mb-5">
                             <p className="mb-2.5 text-sm font-semibold text-[var(--ink-primary)]">
                                 {pick("1. Choose QR type", "1. Pilih tipe QR")}
                             </p>
-                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7 lg:grid-cols-4 xl:grid-cols-7">
+                            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-7 lg:grid-cols-4 xl:grid-cols-7">
                                 {QR_TYPES.map((type) => {
                                     const Icon = TYPE_ICONS[type.id] || LinkIcon;
                                     const active = qrType === type.id;
@@ -538,7 +566,7 @@ export default function QrWorkspace({
                                                   )}
                                         </p>
                                     </div>
-                                    <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1">
+                                    <div className="grid w-full shrink-0 grid-cols-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 sm:inline-flex sm:w-auto">
                                         <button
                                             type="button"
                                             aria-pressed={qrMode === "static"}
@@ -546,7 +574,7 @@ export default function QrWorkspace({
                                                 setQrMode("static");
                                                 setShortLinkResult(null);
                                             }}
-                                            className={`min-h-11 rounded-md px-3 text-xs font-semibold transition-colors ${
+                                            className={`min-h-11 rounded-md px-2.5 text-xs font-semibold transition-colors sm:px-3 ${
                                                 qrMode === "static"
                                                     ? "bg-[var(--ink-primary)] text-[var(--bg-surface)]"
                                                     : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
@@ -558,7 +586,7 @@ export default function QrWorkspace({
                                             type="button"
                                             aria-pressed={qrMode === "dynamic"}
                                             onClick={() => setQrMode("dynamic")}
-                                            className={`min-h-11 rounded-md px-3 text-xs font-semibold transition-colors ${
+                                            className={`min-h-11 rounded-md px-2.5 text-xs font-semibold transition-colors sm:px-3 ${
                                                 qrMode === "dynamic"
                                                     ? "bg-[var(--brand-solid)] text-white"
                                                     : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
@@ -686,6 +714,45 @@ export default function QrWorkspace({
                     onNotify={notify}
                 />
             </div>
+            {/* Mobile / Tablet Floating Quick-Jump Bar to Live QR Proof (hidden on lg+ where sticky sidebar is visible) */}
+            {activeTab === "studio" ? (
+                <div className="pointer-events-none fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex justify-center lg:hidden">
+                    <div className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-3 rounded-xl border border-[var(--border-strong)]/40 bg-[var(--bg-surface)]/95 px-3.5 py-2 shadow-lg backdrop-blur-md">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <span
+                                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                                    hasActiveData ? "bg-[var(--status-good)]" : "bg-[var(--ink-secondary)]/50"
+                                }`}
+                                aria-hidden="true"
+                            />
+                            <span className="truncate text-xs font-semibold text-[var(--ink-primary)]">
+                                {!hasActiveData
+                                    ? pick("Sample QR Preview", "Contoh Pratinjau QR")
+                                    : shortLinkResult
+                                      ? pick("Dynamic QR Ready", "QR Dinamis Siap")
+                                      : pick("Static QR Ready", "QR Statis Siap")}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => scrollToTarget(proofInView ? "studio" : "qr-print-proof")}
+                            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--brand-solid)] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-solid-hover)]"
+                        >
+                            {proofInView ? (
+                                <>
+                                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                    {pick("Edit QR", "Edit QR")}
+                                </>
+                            ) : (
+                                <>
+                                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                    {pick("Preview & Export", "Lihat QR & Ekspor")}
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </div>
+            ) : null}
         </section>
     );
 }

@@ -346,8 +346,8 @@ export default function QrisWorkspace() {
     return (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_390px]">
             {/* Left Upload + Verification + Card Styling */}
-            <div className="space-y-6">
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
+            <div className="min-w-0 space-y-5 sm:space-y-6">
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-6">
                     <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                         {pick("1. Upload official merchant QRIS image", "1. Unggah gambar QRIS resmi merchant")}
                     </h2>
@@ -358,12 +358,12 @@ export default function QrisWorkspace() {
                         )}
                     </p>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                         <label
                             htmlFor="qris-upload-input"
-                            className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-5 text-sm font-semibold text-white hover:bg-[var(--brand-solid-hover)] focus-within:ring-2 focus-within:ring-[var(--brand-accent)] focus-within:ring-offset-2"
+                            className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[var(--brand-solid)] px-5 text-sm font-semibold text-white hover:bg-[var(--brand-solid-hover)] focus-within:ring-2 focus-within:ring-[var(--brand-accent)] focus-within:ring-offset-2 sm:w-auto"
                         >
-                            <Upload className="h-4 w-4" aria-hidden="true" />
+                            <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
                             {pick("Upload QRIS Image (PNG/JPG)", "Unggah Gambar QRIS (PNG/JPG)")}
                             <input
                                 id="qris-upload-input"
@@ -379,7 +379,7 @@ export default function QrisWorkspace() {
                         <button
                             type="button"
                             onClick={() => loadRawPayload(buildSampleDemoQris(), true)}
-                            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] sm:w-auto"
                         >
                             {pick("Try Sample Demo QRIS", "Coba Contoh Demo QRIS")}
                         </button>
@@ -434,7 +434,7 @@ export default function QrisWorkspace() {
                 </div>
 
                 {/* Standee Styling Options */}
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-6">
                     <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                         {pick("2. Customize Cashier Standee Card", "2. Kustomisasi Kartu Standee Kasir")}
                     </h2>

@@ -986,28 +986,28 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
                     ) : null}
 
                     {/* KPI Cards */}
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4">
-                            <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                    <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 sm:p-4">
+                            <p className="text-[11px] font-medium text-[var(--ink-secondary)] sm:text-xs">
                                 {pick("Total scans", "Total scan")}
                             </p>
-                            <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-[var(--ink-primary)]">
+                            <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--ink-primary)] sm:text-3xl">
                                 {result.analytics.totalScans}
                             </p>
                         </div>
-                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4">
-                            <p className="text-xs font-medium text-[var(--ink-secondary)]">
-                                {pick("Scans (last 30 days)", "Scan (30 hari terakhir)")}
+                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 sm:p-4">
+                            <p className="text-[11px] font-medium text-[var(--ink-secondary)] sm:text-xs">
+                                {pick("Scans (30d)", "Scan (30h)")}
                             </p>
-                            <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-[var(--ink-primary)]">
+                            <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--ink-primary)] sm:text-3xl">
                                 {result.analytics.scansLast30Days}
                             </p>
                         </div>
-                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4">
-                            <p className="text-xs font-medium text-[var(--ink-secondary)]">
-                                {pick("Unique visitors (30d)", "Pengunjung unik (30h)")}
+                        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 sm:p-4">
+                            <p className="text-[11px] font-medium text-[var(--ink-secondary)] sm:text-xs">
+                                {pick("Unique (30d)", "Unik (30h)")}
                             </p>
-                            <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-[var(--ink-primary)]">
+                            <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--ink-primary)] sm:text-3xl">
                                 {result.analytics.uniqueScans30Days}
                             </p>
                         </div>
@@ -1019,7 +1019,7 @@ export default function TrackingPanel({ initialCode = "", onNotify, onHistoryCha
                             {pick("Scans over last 14 days (UTC)", "Aktivitas scan 14 hari terakhir (UTC)")}
                         </h3>
                         <div className="mt-3 overflow-x-auto pb-1">
-                            <div className="grid h-40 min-w-[360px] grid-cols-14 items-end gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
+                            <div className="grid h-40 min-w-[300px] grid-cols-14 items-end gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5 sm:gap-1.5 sm:p-3">
                                 {result.analytics.daily.map((day) => {
                                     const heightPct = Math.max(8, Math.round((day.scans / maxDaily) * 100));
                                     return (

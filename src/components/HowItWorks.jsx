@@ -7,15 +7,15 @@ export default function HowItWorks() {
     const { pick } = useLang();
 
     return (
-        <section id="how-it-works" className="mx-auto mt-20 max-w-6xl px-4 sm:px-6">
+        <section id="how-it-works" className="mx-auto mt-12 max-w-6xl px-4 sm:mt-20 sm:px-6">
             <div className="max-w-2xl">
-                <h2 className="font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
+                <h2 className="font-[family-name:var(--font-display)] text-[1.75rem] leading-[1.1] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
                     {pick(
                         "Built for clear choices: permanent static or trackable dynamic",
                         "Dirancang transparan: QR statis permanen atau dinamis terlacak",
                     )}
                 </h2>
-                <p className="mt-2 text-base leading-relaxed text-[var(--ink-secondary)]">
+                <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-base">
                     {pick(
                         "QRQuick never wraps your URL in a hidden redirect. Pick permanent offline encoding when longevity matters, or enable dynamic short links when you need click stats and editable destinations.",
                         "QRQuick tidak pernah membungkus URL Anda dengan redirect tersembunyi. Pilih mode statis permanen untuk keandalan seumur hidup, atau aktifkan short link dinamis saat Anda butuh analitik dan tujuan yang bisa diubah.",
@@ -23,9 +23,9 @@ export default function HowItWorks() {
                 </p>
             </div>
 
-            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-                    <div className="flex items-center justify-between gap-3">
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:mt-8 sm:gap-6 md:grid-cols-2">
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Static QR Codes", "QR Code Statis")}
                         </h3>
@@ -70,8 +70,8 @@ export default function HowItWorks() {
                     </ul>
                 </div>
 
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-                    <div className="flex items-center justify-between gap-3">
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Dynamic Short Links", "Short Link Dinamis")}
                         </h3>

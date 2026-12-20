@@ -506,11 +506,11 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                 </div>
             </div>
 
-            {/* Mode Tabs (WAI-ARIA Roving Tabindex) */}
+            {/* Mode Tabs (WAI-ARIA Roving Tabindex: balanced grid on phone/tablet, inline on desktop) */}
             <div
                 role="tablist"
                 aria-label={pick("QRQuick AI Studio tools", "Alat QRQuick AI Studio")}
-                className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5"
+                className="grid w-full grid-cols-1 gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 sm:grid-cols-3 lg:inline-flex lg:w-auto"
             >
                 {tabs.map((tab, index) => {
                     const Icon = tab.icon;
@@ -532,13 +532,13 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                                 setActiveTab(tab.id);
                                 setError(null);
                             }}
-                            className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors ${
+                            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-semibold transition-colors lg:px-4 ${
                                 selected
                                     ? "bg-[var(--brand-solid)] text-white"
                                     : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
                             }`}
                         >
-                            <Icon className="h-4 w-4" aria-hidden="true" />
+                            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span>{tab.label}</span>
                         </button>
                     );
@@ -572,7 +572,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                 >
                     <form
                         onSubmit={handleExtract}
-                        className="space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
+                        className="min-w-0 space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-6"
                     >
                         <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Extract QR Data from a Photo", "Ekstrak Data QR dari Foto")}
@@ -638,7 +638,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                         </button>
                     </form>
 
-                    <div className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 shadow-xs lg:sticky lg:top-20">
+                    <div className="proof-frame self-start h-fit min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-xs sm:p-6 lg:sticky lg:top-20">
                         <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Extracted Fields", "Hasil Ekstraksi")}
                         </h3>
@@ -692,7 +692,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                 >
                     <form
                         onSubmit={handleBrandStyle}
-                        className="space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
+                        className="min-w-0 space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-6"
                     >
                         <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Brand-DNA Print Styler", "Penata Gaya Brand-DNA")}
@@ -766,7 +766,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                         </button>
                     </form>
 
-                    <div className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 shadow-xs lg:sticky lg:top-20">
+                    <div className="proof-frame self-start h-fit min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-xs sm:p-6 lg:sticky lg:top-20">
                         <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Verified Style Recommendation", "Rekomendasi Gaya Terverifikasi")}
                         </h3>
@@ -857,7 +857,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                 >
                     <form
                         onSubmit={handleCampaign}
-                        className="space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6"
+                        className="min-w-0 space-y-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-6"
                     >
                         <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Multi-Channel Campaign & UTM Planner", "Perencana Kampanye & UTM Multi-Kanal")}
@@ -918,7 +918,7 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                         </button>
                     </form>
 
-                    <div className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 shadow-xs lg:sticky lg:top-20">
+                    <div className="proof-frame self-start h-fit min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-xs sm:p-6 lg:sticky lg:top-20">
                         <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Draft Suggestions (Review Required)", "Draf Saran (Perlu Konfirmasi)")}
                         </h3>

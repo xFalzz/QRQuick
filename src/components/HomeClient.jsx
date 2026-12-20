@@ -171,39 +171,39 @@ export default function HomeClient() {
     ];
 
     return (
-        <div className="pb-16">
+        <div className="pb-10 sm:pb-16">
             {/* Editorial Split Hero */}
-            <section className="mx-auto max-w-6xl px-4 pt-10 sm:px-6 sm:pt-14">
-                <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+            <section className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-12">
+                <div className="grid grid-cols-1 items-start gap-6 sm:gap-8 lg:grid-cols-12">
                     <div className="lg:col-span-7">
-                        <span className="inline-flex items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
+                        <span className="inline-flex items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--brand-accent)] sm:px-3 sm:text-xs">
                             {t.hero.badge}
                         </span>
-                        <h1 className="mt-4 font-[family-name:var(--font-display)] text-4xl leading-[1.03] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-6xl">
+                        <h1 className="mt-3 font-[family-name:var(--font-display)] text-[2.125rem] leading-[1.04] font-extrabold tracking-tight text-[var(--ink-primary)] sm:mt-4 sm:text-5xl lg:text-6xl">
                             {t.hero.title}
                         </h1>
-                        <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--ink-secondary)] sm:text-lg">
+                        <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--ink-secondary)] sm:mt-4 sm:text-base lg:text-lg">
                             {t.hero.subtitle}
                         </p>
 
-                        <div className="mt-7 flex flex-wrap items-center gap-3">
+                        <div className="mt-6 grid grid-cols-1 gap-2.5 sm:mt-7 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
                             <Link
                                 href="/studio"
-                                className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-6 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-solid-hover)]"
+                                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--brand-solid)] px-6 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-solid-hover)] sm:w-auto"
                             >
                                 <QrCode className="h-4 w-4" aria-hidden="true" />
                                 {t.hero.ctaStudio}
                             </Link>
                             <Link
                                 href="/shorten"
-                                className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] sm:w-auto"
                             >
                                 <Link2 className="h-4 w-4" aria-hidden="true" />
                                 {t.hero.ctaShorten}
                             </Link>
                             <Link
                                 href="/ai"
-                                className="inline-flex min-h-12 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-[var(--brand-accent)] hover:underline"
+                                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-[var(--brand-accent)] hover:underline sm:min-h-12 sm:w-auto"
                             >
                                 <Sparkles className="h-4 w-4" aria-hidden="true" />
                                 {t.hero.ctaAi}
@@ -211,7 +211,7 @@ export default function HomeClient() {
                             </Link>
                         </div>
 
-                        <dl className="mt-8 grid grid-cols-1 gap-3 border-t border-[var(--border-hairline)] pt-5 text-xs sm:grid-cols-3">
+                        <dl className="mt-6 grid grid-cols-1 gap-3 border-t border-[var(--border-hairline)] pt-4 text-xs sm:mt-8 sm:grid-cols-3 sm:pt-5">
                             <div>
                                 <dt className="font-mono font-semibold text-[var(--ink-primary)]">
                                     {pick("Zero Hidden Redirects", "Tanpa Redirect Tersembunyi")}
@@ -358,13 +358,13 @@ export default function HomeClient() {
             </section>
 
             {/* 6-Module Platform Capabilities Grid */}
-            <section className="mx-auto mt-16 max-w-6xl px-4 sm:px-6">
-                <div className="flex flex-wrap items-end justify-between gap-4">
+            <section className="mx-auto mt-12 max-w-6xl px-4 sm:mt-16 sm:px-6">
+                <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
                     <div className="max-w-2xl">
-                        <h2 className="font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
+                        <h2 className="font-[family-name:var(--font-display)] text-[1.75rem] leading-[1.1] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
                             {pick("One coherent platform from print desk to analytics", "Satu platform terpadu dari meja cetak hingga analitik")}
                         </h2>
-                        <p className="mt-2 text-base text-[var(--ink-secondary)]">
+                        <p className="mt-2 text-sm text-[var(--ink-secondary)] sm:text-base">
                             {pick(
                                 "Every tool shares the same Optical Print Proof rigor, contrast safety, and instant zero-signup accessibility.",
                                 "Setiap modul berbagi standar Optical Print Proof, validasi kontras cetak, dan akses instan tanpa daftar akun wajib.",
@@ -380,7 +380,7 @@ export default function HomeClient() {
                     </Link>
                 </div>
 
-                <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-6 grid grid-cols-1 gap-4 sm:mt-8 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
                     {platformModules.map((mod) => {
                         const Icon = mod.icon;
                         return (
@@ -416,21 +416,21 @@ export default function HomeClient() {
             </section>
 
             {/* Quick Dedicated Generators Strip */}
-            <section className="mx-auto mt-14 max-w-6xl px-4 sm:px-6">
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+            <section className="mx-auto mt-10 max-w-6xl px-4 sm:mt-14 sm:px-6">
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-6">
+                    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                         <div className="flex items-center gap-2.5">
-                            <Wifi className="h-5 w-5 text-[var(--brand-accent)]" aria-hidden="true" />
-                            <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
+                            <Wifi className="h-5 w-5 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
+                            <h2 className="font-[family-name:var(--font-display)] text-xl font-bold text-[var(--ink-primary)] sm:text-2xl">
                                 {pick("Dedicated Quick Generators", "Generator Khusus Siap Pakai")}
                             </h2>
                         </div>
-                        <div className="flex flex-wrap gap-2">
+                        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                             {quickTools.map((item) => (
                                 <Link
                                     key={item.href}
                                     href={item.href}
-                                    className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
+                                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-center text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)] sm:px-3.5"
                                 >
                                     {item.label}
                                 </Link>
@@ -444,15 +444,15 @@ export default function HomeClient() {
             <HowItWorks />
 
             {/* GEO-Friendly Authoritative Summary & Specification Comparison */}
-            <section className="mx-auto mt-20 max-w-6xl px-4 sm:px-6" aria-labelledby="what-is-qrquick">
-                <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-8">
+            <section className="mx-auto mt-12 max-w-6xl px-4 sm:mt-20 sm:px-6" aria-labelledby="what-is-qrquick">
+                <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-8">
                     <div className="max-w-3xl">
                         <span className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
                             {pick("Platform Specification", "Spesifikasi Platform")}
                         </span>
                         <h2
                             id="what-is-qrquick"
-                            className="mt-2 font-[family-name:var(--font-display)] text-3xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl"
+                            className="mt-2 font-[family-name:var(--font-display)] text-[1.75rem] leading-[1.1] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl"
                         >
                             {pick("What is QRQuick?", "Apa itu QRQuick?")}
                         </h2>
@@ -464,8 +464,49 @@ export default function HomeClient() {
                         </p>
                     </div>
 
-                    <div className="mt-6 overflow-x-auto rounded-xl border border-[var(--border-hairline)]">
-                        <table className="w-full min-w-[540px] text-left text-xs sm:text-sm">
+                    {/* Mobile Stacked Comparison Cards (zero sideways table scroll) */}
+                    <div className="mt-5 space-y-3 md:hidden">
+                        {[
+                            {
+                                title: pick("Static QR permanence", "Keabadian QR Statis"),
+                                ours: pick("100% direct offline payload, never expires", "100% payload offline langsung, tidak pernah kedaluwarsa"),
+                                others: pick("Often wrapped in trial redirects that break after 14 days", "Sering dibungkus redirect uji coba yang mati setelah 14 hari"),
+                            },
+                            {
+                                title: pick("Print-ready exports", "Ekspor siap cetak"),
+                                ours: pick("2048px PNG, vector SVG, WEBP, A6 Standee PDF, A4 12-up sheet", "PNG 2048px, SVG vektor, WEBP, PDF Standee A6, Stiker A4"),
+                                others: pick("Vector SVG and print PDF locked behind monthly paywalls", "SVG vektor dan PDF cetak dikunci di balik langganan bulanan"),
+                            },
+                            {
+                                title: pick("QRIS payment safety", "Keamanan pembayaran QRIS"),
+                                ours: pick("Client-side EMVCo CRC-16 + byte-for-byte round-trip lock", "EMVCo CRC-16 lokal + kunci verifikasi round-trip byte-per-byte"),
+                                others: pick("Not supported or modifies payment QR without verification", "Tidak didukung atau berisiko merusak string QRIS"),
+                            },
+                            {
+                                title: pick("AI design & extraction", "AI desain & ekstraksi"),
+                                ours: pick("QRQuick AI (Photo-to-QR, Brand-DNA, UTM) free for signed-in accounts", "QRQuick AI (Foto ke QR, Brand-DNA, UTM) gratis untuk akun terdaftar"),
+                                others: pick("No optical contrast guarantee or requires paid add-on", "Tanpa jaminan kontras optik atau mewajibkan biaya tambahan"),
+                            },
+                        ].map((row) => (
+                            <div key={row.title} className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5 text-xs">
+                                <p className="font-semibold text-[var(--ink-primary)]">{row.title}</p>
+                                <div className="mt-2 space-y-1.5">
+                                    <p className="font-medium text-[var(--status-good)]">
+                                        <span className="font-mono uppercase text-[var(--brand-accent)]">QRQuick: </span>
+                                        {row.ours}
+                                    </p>
+                                    <p className="text-[var(--ink-secondary)]">
+                                        <span className="font-semibold">{pick("Others: ", "Lainnya: ")}</span>
+                                        {row.others}
+                                    </p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Tablet & Desktop Comparison Table */}
+                    <div className="mt-6 hidden overflow-x-auto rounded-xl border border-[var(--border-hairline)] md:block">
+                        <table className="w-full text-left text-sm">
                             <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--ink-secondary)]">
                                 <tr>
                                     <th className="px-4 py-3 font-semibold">{pick("Capability", "Kemampuan")}</th>
@@ -525,9 +566,9 @@ export default function HomeClient() {
             </section>
 
             {/* Developers & Trust Strip */}
-            <section className="mx-auto mt-20 max-w-6xl px-4 sm:px-6">
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+            <section className="mx-auto mt-12 max-w-6xl px-4 sm:mt-20 sm:px-6">
+                <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2">
+                    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
                         <Code2 className="h-6 w-6 text-[var(--brand-accent)]" aria-hidden="true" />
                         <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Built for Developers & AI Agents", "Dirancang untuk Developer & AI Agent")}
@@ -555,7 +596,7 @@ export default function HomeClient() {
                         </div>
                     </div>
 
-                    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+                    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6">
                         <ShieldCheck className="h-6 w-6 text-[var(--status-good)]" aria-hidden="true" />
                         <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                             {pick("Security-First Architecture", "Arsitektur Mengutamakan Keamanan")}

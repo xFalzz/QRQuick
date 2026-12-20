@@ -63,14 +63,14 @@ export default function SiteHeader() {
     return (
         <>
             <header className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 backdrop-blur-md">
-                <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+                <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-2.5">
                     <Link
                         href="/"
                         onClick={() => closeDrawer()}
                         className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg pr-1 text-[var(--ink-primary)]"
                     >
-                        <BrandLogo size={32} />
-                        <span className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight">
+                        <BrandLogo size={30} />
+                        <span className="font-[family-name:var(--font-display)] text-xl font-extrabold tracking-tight sm:text-2xl">
                             QRQuick
                         </span>
                     </Link>
@@ -133,13 +133,16 @@ export default function SiteHeader() {
                             aria-expanded={mobileOpen}
                             aria-controls="mobile-nav-drawer"
                             onClick={() => setOpenForPath((prev) => (prev === pathname ? null : pathname))}
-                            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] lg:hidden"
+                            className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] lg:hidden"
                         >
                             {mobileOpen ? (
                                 <X className="h-5 w-5" aria-hidden="true" />
                             ) : (
                                 <Menu className="h-5 w-5" aria-hidden="true" />
                             )}
+                            <span className="hidden text-xs font-semibold min-[410px]:inline">
+                                {mobileOpen ? pick("Close", "Tutup") : pick("Menu", "Menu")}
+                            </span>
                         </button>
                     </div>
                 </div>
@@ -149,7 +152,7 @@ export default function SiteHeader() {
                     <nav
                         id="mobile-nav-drawer"
                         aria-label={pick("Mobile navigation", "Navigasi seluler")}
-                        className="animate-fade-slide-in max-h-[calc(100dvh-4.25rem)] overflow-y-auto border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3.5 shadow-lg lg:hidden"
+                        className="animate-fade-slide-in max-h-[calc(100dvh-3.75rem)] overflow-y-auto border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3.5 shadow-lg sm:max-h-[calc(100dvh-4.25rem)] lg:hidden"
                     >
                         <div className="mb-3">
                             <Link
@@ -199,7 +202,7 @@ export default function SiteHeader() {
                 <div
                     aria-hidden="true"
                     onClick={() => closeDrawer({ restoreFocus: true })}
-                    className="fixed inset-0 top-[65px] z-30 bg-black/30 backdrop-blur-[1px] lg:hidden"
+                    className="fixed inset-0 top-[61px] z-30 bg-black/30 backdrop-blur-[1px] sm:top-[65px] lg:hidden"
                 />
             ) : null}
         </>

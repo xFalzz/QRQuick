@@ -335,7 +335,7 @@ export default function DashboardClient({ initialUser }) {
             ) : null}
 
             {/* Dashboard Header */}
-            <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
@@ -345,30 +345,30 @@ export default function DashboardClient({ initialUser }) {
                             {pick(`${planName} plan`, `paket ${planName}`)}
                         </span>
                     </div>
-                    <h1 className="mt-2 break-words font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-5xl">
+                    <h1 className="mt-2 break-words font-[family-name:var(--font-display)] text-[1.9rem] leading-[1.08] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl lg:text-5xl">
                         {pick(`Welcome, ${initialUser.name}`, `Selamat datang, ${initialUser.name}`)}
                     </h1>
                     <p className="mt-1 break-all text-sm text-[var(--ink-secondary)]">{initialUser.email}</p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
                     <Link
                         href="/studio"
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--brand-solid)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)]"
+                        className="col-span-2 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-solid)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)] sm:col-span-1"
                     >
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         {pick("New QR Code", "Buat QR Baru")}
                     </Link>
                     <Link
                         href="/shorten"
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] sm:px-4"
                     >
                         <Link2 className="h-4 w-4" aria-hidden="true" />
                         {pick("Shorten Link", "Perpendek Link")}
                     </Link>
                     <Link
                         href="/ai"
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--brand-accent)] hover:bg-[var(--bg-subtle)]"
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--brand-accent)] hover:bg-[var(--bg-subtle)] sm:px-4"
                     >
                         <Sparkles className="h-4 w-4" aria-hidden="true" />
                         {pick("QRQuick AI", "QRQuick AI")}
@@ -380,7 +380,7 @@ export default function DashboardClient({ initialUser }) {
             <div
                 role="tablist"
                 aria-label={pick("Dashboard sections", "Bagian dashboard")}
-                className="mt-7 inline-flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5"
+                className="mt-6 grid w-full grid-cols-1 gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 sm:mt-7 sm:inline-flex sm:w-auto sm:flex-wrap"
             >
                 {tabs.map((tab, index) => {
                     const Icon = tab.icon;
@@ -399,13 +399,13 @@ export default function DashboardClient({ initialUser }) {
                             tabIndex={selected ? 0 : -1}
                             onKeyDown={(e) => handleTabKeyDown(e, index)}
                             onClick={() => setActiveTab(tab.id)}
-                            className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors ${
+                            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors sm:justify-start ${
                                 selected
                                     ? "bg-[var(--brand-solid)] text-white"
                                     : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
                             }`}
                         >
-                            <Icon className="h-4 w-4" aria-hidden="true" />
+                            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span>{tab.label}</span>
                         </button>
                     );
@@ -421,29 +421,29 @@ export default function DashboardClient({ initialUser }) {
                     className="mt-6 space-y-6"
                 >
                     {/* KPI Row */}
-                    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4">
                             <p className="text-xs font-medium text-[var(--ink-secondary)]">{pick("Synced Links", "Total Link")}</p>
-                            <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-[var(--ink-primary)]">
+                            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--ink-primary)] sm:text-3xl">
                                 {stats.totalLinks}
                             </p>
                         </div>
-                        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4">
                             <p className="text-xs font-medium text-[var(--ink-secondary)]">{pick("Active Links", "Link Aktif")}</p>
-                            <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-[var(--status-good)]">
+                            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--status-good)] sm:text-3xl">
                                 {stats.activeLinks}
                             </p>
                         </div>
-                        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4">
                             <p className="text-xs font-medium text-[var(--ink-secondary)]">{pick("Total Scans / Clicks", "Total Scan / Klik")}</p>
-                            <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-[var(--brand-accent)]">
+                            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--brand-accent)] sm:text-3xl">
                                 {stats.totalClicks}
                             </p>
                         </div>
-                        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4">
                             <p className="text-xs font-medium text-[var(--ink-secondary)]">{pick("Current Plan", "Paket Saat Ini")}</p>
-                            <div className="mt-1 flex items-center justify-between gap-2">
-                                <p className="font-mono text-2xl font-bold uppercase text-[var(--ink-primary)]">
+                            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1.5">
+                                <p className="font-mono text-xl font-bold uppercase text-[var(--ink-primary)] sm:text-2xl">
                                     {planName}
                                 </p>
                                 <button
@@ -626,11 +626,11 @@ export default function DashboardClient({ initialUser }) {
                                             </p>
                                         </div>
 
-                                        <div className="flex flex-wrap items-center gap-2">
+                                        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                                             <button
                                                 type="button"
                                                 onClick={() => handleCopyShortUrl(item.shortLink)}
-                                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]"
+                                                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)]"
                                             >
                                                 {copiedCode === item.shortLink ? (
                                                     <Check className="h-3.5 w-3.5 text-[var(--status-good)]" aria-hidden="true" />
@@ -642,17 +642,17 @@ export default function DashboardClient({ initialUser }) {
 
                                             <Link
                                                 href={`/track?code=${encodeURIComponent(item.shortLink)}`}
-                                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
+                                                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
                                             >
-                                                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                                                {pick("Analytics & Edit", "Analitik & Edit")}
+                                                <BarChart3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                                <span className="truncate">{pick("Analytics & Edit", "Analitik & Edit")}</span>
                                             </Link>
 
                                             <button
                                                 type="button"
                                                 disabled={busyCode === item.shortLink}
                                                 onClick={() => handleToggleActive(item)}
-                                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)] disabled:opacity-45"
+                                                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)] disabled:opacity-45"
                                             >
                                                 {item.isActive ? (
                                                     <>
@@ -668,7 +668,7 @@ export default function DashboardClient({ initialUser }) {
                                             </button>
 
                                             {confirmDeleteCode === item.shortLink ? (
-                                                <div className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--status-danger)] bg-[var(--status-danger-bg)] px-2.5 py-1">
+                                                <div className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--status-danger)] bg-[var(--status-danger-bg)] px-2.5 py-1 sm:col-span-1">
                                                     <button
                                                         type="button"
                                                         disabled={busyCode === item.shortLink}
@@ -690,9 +690,10 @@ export default function DashboardClient({ initialUser }) {
                                                     type="button"
                                                     aria-label={pick(`Delete /${item.shortLink}`, `Hapus /${item.shortLink}`)}
                                                     onClick={() => setConfirmDeleteCode(item.shortLink)}
-                                                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:border-[var(--status-danger)] hover:text-[var(--status-danger)]"
+                                                    className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] text-xs font-semibold text-[var(--ink-secondary)] hover:border-[var(--status-danger)] hover:text-[var(--status-danger)] sm:w-11"
                                                 >
                                                     <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                                    <span className="sm:hidden">{pick("Delete", "Hapus")}</span>
                                                 </button>
                                             )}
                                         </div>

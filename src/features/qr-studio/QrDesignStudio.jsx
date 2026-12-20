@@ -197,8 +197,8 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                         </div>
                     </div>
 
-                    {/* Color Controls (Balanced 3-column grid) */}
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    {/* Color Controls (1 col phone -> 2 col narrow tablet -> 3 col tablet/desktop) */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3">
                         <ColorInput
                             id="design-dots-color"
                             label={pick("Dots color", "Warna modul")}
@@ -347,7 +347,7 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                             </div>
                         </div>
 
-                        <div className="flex flex-wrap gap-2">
+                        <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
                             {BUILTIN_LOGO_PRESETS.map((logo) => {
                                 const active = design.logoPresetId === logo.id;
                                 return (
@@ -362,7 +362,7 @@ export default function QrDesignStudio({ design, onChange, onLogoError }) {
                                                 ...(logo.dataUrl ? { errorCorrection: "H" } : {}),
                                             })
                                         }
-                                        className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                                        className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors sm:justify-start sm:gap-2 sm:px-3 ${
                                             active
                                                 ? "border-[var(--brand-solid)] bg-[var(--brand-solid)] text-white"
                                                 : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-canvas)]"

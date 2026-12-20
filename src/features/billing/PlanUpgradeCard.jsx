@@ -153,12 +153,12 @@ export default function PlanUpgradeCard({
                 </div>
             </div>
 
-            {/* 3-Tier Cards */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {/* 3-Tier Cards (1 col phone -> 2 col tablet -> 3 col desktop) */}
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
                 {tiers.map((tier) => (
                     <div
                         key={tier.id}
-                        className={`flex flex-col justify-between rounded-2xl border p-6 ${
+                        className={`flex flex-col justify-between rounded-2xl border p-5 sm:p-6 ${
                             tier.available
                                 ? "proof-frame border-[var(--brand-solid)] bg-[var(--bg-surface)] shadow-xs"
                                 : selectedPlan === tier.id

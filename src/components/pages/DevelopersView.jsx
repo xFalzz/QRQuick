@@ -90,14 +90,14 @@ export default function DevelopersView() {
     ];
 
     return (
-        <div className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
+        <div className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 sm:pb-16 sm:pt-8">
             <span className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
                 {pick("REST API v1 · /llms.txt · Agent Ready", "REST API v1 · /llms.txt · Siap AI Agent")}
             </span>
-            <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-5xl">
+            <h1 className="mt-2 font-[family-name:var(--font-display)] text-[1.9rem] leading-[1.08] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl lg:text-5xl">
                 {pick("Developers & AI Agent Integration", "Portal Developer & Integrasi AI Agent")}
             </h1>
-            <p className="mt-2 max-w-2xl text-base text-[var(--ink-secondary)]">
+            <p className="mt-2 max-w-2xl text-sm text-[var(--ink-secondary)] sm:text-base">
                 {pick(
                     "Automate dynamic short-link creation, inspect scan telemetry, and connect AI agents cleanly using QRQuick JSON endpoints and machine-readable specs.",
                     "Otomatiskan pembuatan short link dinamis, baca telemetri scan, dan hubungkan AI agent secara aman melalui endpoint JSON QRQuick.",
@@ -147,12 +147,37 @@ export default function DevelopersView() {
                 </div>
             </div>
 
-            {/* Endpoints Table */}
-            <section className="mt-10">
+            {/* Endpoints: Mobile Cards (< md) + Desktop Table (md+) */}
+            <section className="mt-8 sm:mt-10">
                 <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
                     {pick("Public REST Endpoints", "Endpoint REST Publik")}
                 </h2>
-                <div className="mt-4 overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+
+                <div className="mt-4 space-y-3 md:hidden">
+                    {endpoints.map((ep) => (
+                        <div
+                            key={`${ep.method}-${ep.path}`}
+                            className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4"
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <span className="rounded bg-[var(--brand-tint)] px-2 py-0.5 font-mono text-xs font-bold text-[var(--brand-accent)]">
+                                        {ep.method}
+                                    </span>
+                                    <code className="break-all font-mono text-xs font-semibold text-[var(--ink-primary)]">
+                                        {ep.path}
+                                    </code>
+                                </div>
+                                <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-secondary)]">
+                                    {ep.limit}
+                                </span>
+                            </div>
+                            <p className="mt-2 text-xs leading-relaxed text-[var(--ink-secondary)]">{ep.desc}</p>
+                        </div>
+                    ))}
+                </div>
+
+                <div className="mt-4 hidden overflow-x-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] md:block">
                     <table className="w-full text-left text-sm">
                         <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-xs uppercase text-[var(--ink-secondary)]">
                             <tr>
@@ -176,35 +201,35 @@ export default function DevelopersView() {
                 </div>
             </section>
 
-            {/* Code Snippets */}
-            <section className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+            {/* Code Snippets (min-w-0 prevents <pre> blocks from expanding grid columns on narrow screens) */}
+            <section className="mt-8 grid grid-cols-1 gap-5 sm:mt-10 sm:gap-6 lg:grid-cols-2">
+                <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
                     <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
-                        <Terminal className="h-4 w-4 text-[var(--brand-accent)]" aria-hidden="true" />
+                        <Terminal className="h-4 w-4 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
                         {pick("1. Create a Smart Short Link", "1. Buat Smart Short Link")}
                     </div>
-                    <pre className="mt-3 overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-4 font-mono text-xs leading-relaxed text-[var(--ink-primary)]">
+                    <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-3.5 font-mono text-xs leading-relaxed text-[var(--ink-primary)] sm:p-4">
                         <code>{CURL_CREATE}</code>
                     </pre>
                 </div>
 
-                <div className="space-y-6">
-                    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+                <div className="min-w-0 space-y-5 sm:space-y-6">
+                    <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
                         <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
-                            <Code2 className="h-4 w-4 text-[var(--brand-accent)]" aria-hidden="true" />
+                            <Code2 className="h-4 w-4 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
                             {pick("2. Query Analytics", "2. Ambil Statistik Analitik")}
                         </div>
-                        <pre className="mt-3 overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-4 font-mono text-xs leading-relaxed text-[var(--ink-primary)]">
+                        <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-3.5 font-mono text-xs leading-relaxed text-[var(--ink-primary)] sm:p-4">
                             <code>{CURL_STATS}</code>
                         </pre>
                     </div>
 
-                    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+                    <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
                         <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
-                            <Cpu className="h-4 w-4 text-[var(--brand-accent)]" aria-hidden="true" />
+                            <Cpu className="h-4 w-4 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
                             {pick("3. Update Destination with Edit Token", "3. Ubah Tujuan dengan Token Edit")}
                         </div>
-                        <pre className="mt-3 overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-4 font-mono text-xs leading-relaxed text-[var(--ink-primary)]">
+                        <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-3.5 font-mono text-xs leading-relaxed text-[var(--ink-primary)] sm:p-4">
                             <code>{CURL_PATCH}</code>
                         </pre>
                     </div>

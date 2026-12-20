@@ -521,6 +521,7 @@ export default function QrPreviewProof({
 
     return (
         <aside
+            id="qr-print-proof"
             aria-label={pick("Live QR code proof and export", "Pratinjau QR code dan ekspor")}
             className="proof-frame self-start h-fit rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-xs sm:p-5 lg:sticky lg:top-20"
         >
@@ -811,19 +812,19 @@ export default function QrPreviewProof({
                             type="button"
                             disabled={!hasActiveData || isExporting}
                             onClick={() => handleExportPdf("standee")}
-                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:opacity-45 sm:px-3"
                         >
-                            <FileText className="h-3.5 w-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
-                            {pick("Standee PDF (A6)", "Standee PDF (A6)")}
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
+                            <span className="truncate">{pick("Standee PDF (A6)", "Standee PDF (A6)")}</span>
                         </button>
                         <button
                             type="button"
                             disabled={!hasActiveData || isExporting}
                             onClick={() => handleExportPdf("stickers")}
-                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:opacity-45 sm:px-3"
                         >
-                            <Grid2X2 className="h-3.5 w-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
-                            {pick("A4 Stickers (12x)", "Stiker A4 (12x)")}
+                            <Grid2X2 className="h-3.5 w-3.5 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
+                            <span className="truncate">{pick("A4 Stickers (12x)", "Stiker A4 (12x)")}</span>
                         </button>
                     </div>
                 </div>
