@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getServerSession } from "@/lib/auth";
+import { captureServerError, recordMetric } from "@/lib/monitoring";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
-    checkRateLimit,
+    checkDistributedRateLimit,
     getClientIp,
     hashLinkPassword,
     isJsonContentType,
     verifyTokenHash,
 } from "@/lib/security";
+import { screenUrlSafety } from "@/lib/url-safety";
 import { isValidShortCodeParam, validateTargetUrl } from "@/lib/url-validation";
+import { resolveLinkPermissions, validateWorkspaceAndFolderAccess } from "@/lib/workspace-auth";
 
 const updateLinkSchema = z
     .object({
@@ -21,17 +24,20 @@ const updateLinkSchema = z
         label: z.string().trim().max(120).nullable().optional(),
         isActive: z.boolean().optional(),
         expiresAt: z.string().datetime().nullable().optional(),
+        folderId: z.string().trim().max(64).nullable().optional(),
     })
     .strict();
 
-function canCallerManage(link, session, editToken) {
-    const isOwner = Boolean(session?.user?.id && link.userId && link.userId === session.user.id);
-    if (link.userId) {
-        // Once claimed/owned by a user account, strictly require owner session (ignore legacy editToken)
-        return { isOwner, canManage: isOwner };
+async function canCallerManage(link, session, editToken) {
+    if (session?.user?.id && (link.userId || link.workspaceId)) {
+        const perms = await resolveLinkPermissions(link, session.user.id);
+        return { isOwner: perms.isOwner, canManage: perms.canManage, canView: perms.canView };
+    }
+    if (link.userId || link.workspaceId) {
+        return { isOwner: false, canManage: false, canView: false };
     }
     const hasValidToken = Boolean(editToken && link.editTokenHash && verifyTokenHash(editToken, link.editTokenHash));
-    return { isOwner: false, canManage: hasValidToken };
+    return { isOwner: false, canManage: hasValidToken, canView: hasValidToken };
 }
 
 function formatPublicLink(row, { isOwner = false, canManage = false } = {}) {
@@ -99,7 +105,7 @@ export async function GET(request, context) {
     }
 
     const ip = getClientIp(request.headers);
-    const rate = checkRateLimit(`links:get:${ip}`, { limit: 60, windowMs: 60_000 });
+    const rate = await checkDistributedRateLimit(`links:get:${ip}`, { limit: 60, windowMs: 60_000 });
     if (!rate.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: "Too many lookup requests. Please wait a moment." },
@@ -136,6 +142,8 @@ export async function GET(request, context) {
                 isActive: true,
                 expiresAt: true,
                 userId: true,
+                workspaceId: true,
+                folderId: true,
                 createdAt: true,
                 updatedAt: true,
             },
@@ -148,8 +156,8 @@ export async function GET(request, context) {
             );
         }
 
-        const { isOwner, canManage } = canCallerManage(link, session, editToken);
-        const hideDetailedAnalytics = Boolean(link.passwordHash) && !canManage;
+        const { isOwner, canManage, canView } = await canCallerManage(link, session, editToken);
+        const hideDetailedAnalytics = Boolean(link.passwordHash) && !canManage && !canView;
 
         let recentEvents = [];
         if (!hideDetailedAnalytics) {
@@ -194,7 +202,7 @@ export async function GET(request, context) {
             },
         );
     } catch (error) {
-        console.error("Error fetching link analytics:", error);
+        captureServerError("api.links.get", error, { shortCode: id });
         return NextResponse.json(
             { code: "INTERNAL_ERROR", message: "Failed to load tracking statistics." },
             { status: 500 },
@@ -219,7 +227,7 @@ export async function PATCH(request, context) {
     }
 
     const ip = getClientIp(request.headers);
-    const rate = checkRateLimit(`links:mutate:${ip}`, { limit: 30, windowMs: 60_000 });
+    const rate = await checkDistributedRateLimit(`links:mutate:${ip}`, { limit: 30, windowMs: 60_000 });
     if (!rate.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: "Too many update requests. Please wait a moment." },
@@ -262,6 +270,7 @@ export async function PATCH(request, context) {
         if (rawBody.androidUrl === "") rawBody.androidUrl = null;
         if (rawBody.expiresAt === "") rawBody.expiresAt = null;
         if (rawBody.label === "") rawBody.label = null;
+        if (rawBody.folderId === "") rawBody.folderId = null;
         if (rawBody.maxClicks === "") rawBody.maxClicks = null;
     }
 
@@ -277,14 +286,14 @@ export async function PATCH(request, context) {
         const prisma = getPrisma();
         const existing = await prisma.link.findUnique({
             where: { shortLink: id },
-            select: { id: true, editTokenHash: true, userId: true },
+            select: { id: true, editTokenHash: true, userId: true, workspaceId: true },
         });
 
         if (!existing) {
             return NextResponse.json({ code: "NOT_FOUND", message: "Short link not found." }, { status: 404 });
         }
 
-        const { isOwner, canManage } = canCallerManage(existing, session, editToken);
+        const { isOwner, canManage } = await canCallerManage(existing, session, editToken);
         if (!canManage) {
             return NextResponse.json(
                 { code: "FORBIDDEN", message: "Invalid edit token or account permissions." },
@@ -304,6 +313,11 @@ export async function PATCH(request, context) {
             if (!urlCheck.valid) {
                 return NextResponse.json({ code: "INVALID_URL", message: urlCheck.error }, { status: 422 });
             }
+            const safety = await screenUrlSafety(urlCheck.url);
+            if (!safety.safe) {
+                recordMetric("qrquick.safety.blocked", 1, { category: safety.category || "phishing" });
+                return NextResponse.json({ code: safety.code || "UNSAFE_URL", message: safety.reason }, { status: 422 });
+            }
             updateData.longLink = urlCheck.url;
         }
 
@@ -314,6 +328,10 @@ export async function PATCH(request, context) {
                 const check = validateTargetUrl(parsed.data.iosUrl, { allowImplicitHttps: true, blockedHosts });
                 if (!check.valid) {
                     return NextResponse.json({ code: "INVALID_IOS_URL", message: check.error }, { status: 422 });
+                }
+                const safety = await screenUrlSafety(check.url);
+                if (!safety.safe) {
+                    return NextResponse.json({ code: safety.code || "UNSAFE_URL", message: safety.reason }, { status: 422 });
                 }
                 updateData.iosUrl = check.url;
             }
@@ -327,7 +345,30 @@ export async function PATCH(request, context) {
                 if (!check.valid) {
                     return NextResponse.json({ code: "INVALID_ANDROID_URL", message: check.error }, { status: 422 });
                 }
+                const safety = await screenUrlSafety(check.url);
+                if (!safety.safe) {
+                    return NextResponse.json({ code: safety.code || "UNSAFE_URL", message: safety.reason }, { status: 422 });
+                }
                 updateData.androidUrl = check.url;
+            }
+        }
+
+        if (parsed.data.folderId !== undefined) {
+            if (parsed.data.folderId === null) {
+                updateData.folderId = null;
+            } else {
+                const scopeCheck = await validateWorkspaceAndFolderAccess({
+                    userId: session?.user?.id || null,
+                    workspaceId: existing.workspaceId || null,
+                    folderId: parsed.data.folderId,
+                });
+                if (!scopeCheck.ok) {
+                    return NextResponse.json(
+                        { code: "FORBIDDEN_SCOPE", message: scopeCheck.message },
+                        { status: scopeCheck.status },
+                    );
+                }
+                updateData.folderId = scopeCheck.folderId;
             }
         }
 
@@ -380,6 +421,8 @@ export async function PATCH(request, context) {
                 isActive: true,
                 expiresAt: true,
                 userId: true,
+                workspaceId: true,
+                folderId: true,
                 createdAt: true,
                 updatedAt: true,
             },
@@ -390,7 +433,7 @@ export async function PATCH(request, context) {
             headers: { "Cache-Control": "private, no-store" },
         });
     } catch (error) {
-        console.error("Error updating link:", error);
+        captureServerError("api.links.patch", error, { shortCode: id });
         return NextResponse.json({ code: "INTERNAL_ERROR", message: "Failed to update short link." }, { status: 500 });
     }
 }
@@ -402,7 +445,7 @@ export async function DELETE(request, context) {
     }
 
     const ip = getClientIp(request.headers);
-    const rate = checkRateLimit(`links:mutate:${ip}`, { limit: 30, windowMs: 60_000 });
+    const rate = await checkDistributedRateLimit(`links:mutate:${ip}`, { limit: 30, windowMs: 60_000 });
     if (!rate.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: "Too many delete requests. Please wait a moment." },
@@ -430,14 +473,14 @@ export async function DELETE(request, context) {
         const prisma = getPrisma();
         const existing = await prisma.link.findUnique({
             where: { shortLink: id },
-            select: { id: true, editTokenHash: true, userId: true },
+            select: { id: true, editTokenHash: true, userId: true, workspaceId: true },
         });
 
         if (!existing) {
             return NextResponse.json({ code: "NOT_FOUND", message: "Short link not found." }, { status: 404 });
         }
 
-        const { canManage } = canCallerManage(existing, session, editToken);
+        const { canManage } = await canCallerManage(existing, session, editToken);
         if (!canManage) {
             return NextResponse.json(
                 { code: "FORBIDDEN", message: "Invalid edit token or account permissions." },
@@ -448,7 +491,7 @@ export async function DELETE(request, context) {
         await prisma.link.delete({ where: { id: existing.id } });
         return NextResponse.json({ deleted: true, shortLink: id }, { status: 200 });
     } catch (error) {
-        console.error("Error deleting link:", error);
+        captureServerError("api.links.delete", error, { shortCode: id });
         return NextResponse.json({ code: "INTERNAL_ERROR", message: "Failed to delete short link." }, { status: 500 });
     }
 }

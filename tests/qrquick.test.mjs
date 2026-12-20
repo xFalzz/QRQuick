@@ -25,6 +25,12 @@ import { buildSampleDemoQris, computeCrc16CcittFalse, parseAndVerifyQris, parseE
 import { extractJsonFromModelText, sanitizeUntrustedPromptText } from "../src/lib/gemini.js";
 import { buildPageGraph, buildPageMetadata } from "../src/lib/seo.js";
 import { escapeCsvCell } from "../src/lib/utils.js";
+import { screenUrlHeuristics } from "../src/lib/url-safety.js";
+import { extractBearerToken, hasRequiredScopes, sanitizeApiScopes } from "../src/lib/api-keys.js";
+import { generateApiKeySecret } from "../src/lib/security.js";
+import { canAdminWorkspace, canEditWorkspace, canViewWorkspace, slugifyWorkspaceName } from "../src/lib/workspace-auth.js";
+import { bioPagePayloadSchema, validateBioSlug, validateSafeBioItemUrl } from "../src/lib/bio-schemas.js";
+import { isAdminUser } from "../src/lib/auth.js";
 
 describe("URL, Open-Redirect & Slug Security Validation", () => {
     it("blocks dangerous schemes, SSRF targets, IPv6/CGNAT bypasses, credentials, and trailing-dot self-loops", () => {
@@ -355,5 +361,86 @@ describe("QR Center Logo & Sticky Print Proof Regression Guards", () => {
         const proofFrameIdx = css.indexOf(".proof-frame {");
         expect(componentsLayerIdx).toBeGreaterThan(-1);
         expect(proofFrameIdx).toBeGreaterThan(componentsLayerIdx);
+    });
+});
+
+describe("v5.0 Anti-Phishing URL Screening", () => {
+    it("blocks raw IPs, executable installers, .apk scams, brand impersonation, and punycode phishing", () => {
+        expect(screenUrlHeuristics("http://185.220.101.1/login").safe).toBe(false);
+        expect(screenUrlHeuristics("https://downloads.example.com/update.exe").safe).toBe(false);
+        expect(screenUrlHeuristics("https://undangan-nikah.xyz/undangan.apk").safe).toBe(false);
+        expect(screenUrlHeuristics("https://klikbca-verifikasi.xyz/login").safe).toBe(false);
+        expect(screenUrlHeuristics("https://paypal-account-verify.top/signin").safe).toBe(false);
+        expect(screenUrlHeuristics("https://xn--pypal-4ve.com/verify").safe).toBe(false);
+    });
+
+    it("allows legitimate official brand domains and everyday business URLs without false positives", () => {
+        expect(screenUrlHeuristics("https://klikbca.com/login").safe).toBe(true);
+        expect(screenUrlHeuristics("https://paypal.com/me/merchant").safe).toBe(true);
+        expect(screenUrlHeuristics("https://tokoku.id/menu?table=4").safe).toBe(true);
+        expect(screenUrlHeuristics("https://github.com/xFalzz/QRQuick").safe).toBe(true);
+    });
+});
+
+describe("v5.0 Scoped API Keys, Team RBAC, Admin & Bio/Menu Safety", () => {
+    it("generates qrq_live_ secrets, validates scopes, and extracts Bearer headers strictly", () => {
+        const key = generateApiKeySecret();
+        expect(key.secret.startsWith("qrq_live_")).toBe(true);
+        expect(key.prefix).toBe(key.secret.slice(0, 16));
+        expect(key.hash).toHaveLength(64);
+
+        const headers = new Headers({ authorization: `Bearer ${key.secret}` });
+        expect(extractBearerToken(headers)).toBe(key.secret);
+        expect(extractBearerToken(new Headers({ authorization: "Bearer invalid_key" }))).toBeNull();
+
+        expect(sanitizeApiScopes(["links:read", "mcp:use", "root:all"])).toEqual(["links:read", "mcp:use"]);
+        expect(hasRequiredScopes(["links:read", "mcp:use"], ["mcp:use"])).toBe(true);
+        expect(hasRequiredScopes(["links:read"], ["links:write"])).toBe(false);
+    });
+
+    it("enforces strict RBAC permission matrix for ADMIN, EDITOR, VIEWER, and non-members", () => {
+        expect(canViewWorkspace("VIEWER")).toBe(true);
+        expect(canEditWorkspace("VIEWER")).toBe(false);
+        expect(canAdminWorkspace("VIEWER")).toBe(false);
+
+        expect(canViewWorkspace("EDITOR")).toBe(true);
+        expect(canEditWorkspace("EDITOR")).toBe(true);
+        expect(canAdminWorkspace("EDITOR")).toBe(false);
+
+        expect(canAdminWorkspace("ADMIN")).toBe(true);
+        expect(canViewWorkspace(null)).toBe(false);
+        expect(slugifyWorkspaceName("Tim Marketing Jakarta!")).toBe("tim-marketing-jakarta");
+    });
+
+    it("validates Bio/Menu URLs against XSS/SSRF and blocks reserved handles", () => {
+        expect(validateSafeBioItemUrl("").valid).toBe(true);
+        expect(validateSafeBioItemUrl("https://wa.me/6281234567890").valid).toBe(true);
+        expect(validateSafeBioItemUrl("mailto:hi@kopi.id").valid).toBe(true);
+        expect(validateSafeBioItemUrl("tel:+6281234567890").valid).toBe(true);
+        expect(validateSafeBioItemUrl("javascript:alert(1)").valid).toBe(false);
+        expect(validateSafeBioItemUrl("http://127.0.0.1:8080/secret").valid).toBe(false);
+
+        expect(validateBioSlug("admin").valid).toBe(false);
+        expect(validateBioSlug("u").valid).toBe(false);
+        expect(validateBioSlug("kopi-senopati").valid).toBe(true);
+
+        const validPage = bioPagePayloadSchema.safeParse({
+            slug: "kopi-senopati",
+            mode: "menu",
+            title: "Kopi Senopati",
+            theme: "espresso",
+            items: [{ id: "1", title: "Latte", price: "Rp 30.000" }],
+        });
+        expect(validPage.success).toBe(true);
+    });
+
+    it("checks admin role cleanly and keeps PWA Service Worker bypassing private/auth routes", () => {
+        expect(isAdminUser({ role: "admin", email: "user@example.com" })).toBe(true);
+        expect(isAdminUser({ role: "user", email: "nobody-not-admin@example.com" })).toBe(false);
+
+        const sw = fs.readFileSync(path.resolve(process.cwd(), "public/sw.js"), "utf8");
+        expect(sw).toContain('"/api/"');
+        expect(sw).toContain('"/dashboard"');
+        expect(sw).toContain('"/admin"');
     });
 });

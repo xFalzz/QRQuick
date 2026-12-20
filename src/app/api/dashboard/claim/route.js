@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getServerSession } from "@/lib/auth";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
-import { checkRateLimit, getClientIp, isJsonContentType, verifyTokenHash } from "@/lib/security";
+import { checkDistributedRateLimit, getClientIp, isJsonContentType, verifyTokenHash } from "@/lib/security";
 
 const claimSchema = z.object({
     items: z
@@ -25,7 +25,7 @@ export async function POST(request) {
     }
 
     const ip = getClientIp(request.headers);
-    const rate = checkRateLimit(`dashboard:claim:${ip}`, { limit: 15, windowMs: 60_000 });
+    const rate = await checkDistributedRateLimit(`dashboard:claim:${ip}`, { limit: 15, windowMs: 60_000 });
     if (!rate.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: "Too many claim attempts. Wait a moment and try again." },

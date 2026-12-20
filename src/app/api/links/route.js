@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getServerSession } from "@/lib/auth";
+import { captureServerError, recordMetric } from "@/lib/monitoring";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
-    checkRateLimit,
+    checkDistributedRateLimit,
     generateEditToken,
     generateShortCode,
     getClientIp,
@@ -11,7 +12,9 @@ import {
     hashToken,
     isJsonContentType,
 } from "@/lib/security";
+import { screenUrlSafety } from "@/lib/url-safety";
 import { validateCustomSlug, validateTargetUrl } from "@/lib/url-validation";
+import { validateWorkspaceAndFolderAccess } from "@/lib/workspace-auth";
 
 const createLinkSchema = z.object({
     longLink: z.string().min(1, "URL is required").max(2048, "URL is too long"),
@@ -26,6 +29,8 @@ const createLinkSchema = z.object({
     androidUrl: z.string().trim().max(2048).optional().nullable(),
     maxClicks: z.coerce.number().int().min(1).max(1_000_000).optional().nullable(),
     password: z.string().min(4, "Password must be at least 4 characters").max(72).optional().nullable(),
+    workspaceId: z.string().trim().max(64).optional().nullable(),
+    folderId: z.string().trim().max(64).optional().nullable(),
 });
 
 function formatPublicLink(row) {
@@ -41,13 +46,15 @@ export async function GET() {
         {
             code: "METHOD_NOT_ALLOWED",
             message:
-                "Public listing of all links is disabled for privacy. Look up a specific link via GET /api/links/{shortCode}.",
+                "Public listing of all links is disabled for privacy. Look up a specific link via GET /api/links/{shortCode}, or use GET /api/v1/links with an API key.",
         },
         { status: 405, headers: { Allow: "POST" } },
     );
 }
 
 export async function POST(request) {
+    const startedAt = performance.now();
+
     if (!isJsonContentType(request.headers)) {
         return NextResponse.json(
             { code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type must be application/json." },
@@ -56,7 +63,7 @@ export async function POST(request) {
     }
 
     const ip = getClientIp(request.headers);
-    const rate = checkRateLimit(`links:post:${ip}`, { limit: 25, windowMs: 60_000 });
+    const rate = await checkDistributedRateLimit(`links:post:${ip}`, { limit: 25, windowMs: 60_000 });
     if (!rate.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: "Too many links created. Please wait a moment and try again." },
@@ -90,6 +97,8 @@ export async function POST(request) {
         if (rawBody.androidUrl === "") rawBody.androidUrl = null;
         if (rawBody.expiresAt === "") rawBody.expiresAt = null;
         if (rawBody.label === "") rawBody.label = null;
+        if (rawBody.workspaceId === "") rawBody.workspaceId = null;
+        if (rawBody.folderId === "") rawBody.folderId = null;
         if (rawBody.maxClicks === "" || rawBody.maxClicks === undefined) rawBody.maxClicks = null;
     }
 
@@ -114,12 +123,29 @@ export async function POST(request) {
         return NextResponse.json({ code: "INVALID_URL", message: urlCheck.error }, { status: 422 });
     }
 
+    const safety = await screenUrlSafety(urlCheck.url);
+    if (!safety.safe) {
+        recordMetric("qrquick.safety.blocked", 1, { category: safety.category || "phishing" });
+        return NextResponse.json(
+            { code: safety.code || "UNSAFE_URL", message: safety.reason },
+            { status: 422 },
+        );
+    }
+
     let normalizedIosUrl = null;
     if (parsed.data.iosUrl) {
         const check = validateTargetUrl(parsed.data.iosUrl, { allowImplicitHttps: true, blockedHosts });
         if (!check.valid) {
             return NextResponse.json(
                 { code: "INVALID_IOS_URL", message: `iOS target URL: ${check.error}` },
+                { status: 422 },
+            );
+        }
+        const iosSafety = await screenUrlSafety(check.url);
+        if (!iosSafety.safe) {
+            recordMetric("qrquick.safety.blocked", 1, { category: iosSafety.category || "phishing" });
+            return NextResponse.json(
+                { code: iosSafety.code || "UNSAFE_URL", message: `iOS target URL: ${iosSafety.reason}` },
                 { status: 422 },
             );
         }
@@ -132,6 +158,14 @@ export async function POST(request) {
         if (!check.valid) {
             return NextResponse.json(
                 { code: "INVALID_ANDROID_URL", message: `Android target URL: ${check.error}` },
+                { status: 422 },
+            );
+        }
+        const androidSafety = await screenUrlSafety(check.url);
+        if (!androidSafety.safe) {
+            recordMetric("qrquick.safety.blocked", 1, { category: androidSafety.category || "phishing" });
+            return NextResponse.json(
+                { code: androidSafety.code || "UNSAFE_URL", message: `Android target URL: ${androidSafety.reason}` },
                 { status: 422 },
             );
         }
@@ -158,6 +192,18 @@ export async function POST(request) {
     const session = await getServerSession(request.headers);
     const ownerUserId = session?.user?.id || null;
 
+    const scopeCheck = await validateWorkspaceAndFolderAccess({
+        userId: ownerUserId,
+        workspaceId: parsed.data.workspaceId || null,
+        folderId: parsed.data.folderId || null,
+    });
+    if (!scopeCheck.ok) {
+        return NextResponse.json(
+            { code: "FORBIDDEN_SCOPE", message: scopeCheck.message },
+            { status: scopeCheck.status },
+        );
+    }
+
     // Cloud-owned links are governed strictly by account session (no permanent localStorage editToken backdoor)
     const editToken = ownerUserId ? null : generateEditToken();
     const editTokenHash = editToken ? hashToken(editToken) : null;
@@ -182,6 +228,8 @@ export async function POST(request) {
                     isActive: true,
                     expiresAt: expiresDate,
                     userId: ownerUserId,
+                    workspaceId: scopeCheck.workspaceId,
+                    folderId: scopeCheck.folderId,
                 },
                 select: {
                     id: true,
@@ -197,10 +245,18 @@ export async function POST(request) {
                     isActive: true,
                     expiresAt: true,
                     userId: true,
+                    workspaceId: true,
+                    folderId: true,
                     createdAt: true,
                     updatedAt: true,
                 },
             });
+
+            recordMetric("qrquick.links.created", 1, {
+                outcome: "success",
+                source: ownerUserId ? "account" : "guest",
+            });
+            recordMetric("qrquick.links.duration_ms", Math.round(performance.now() - startedAt));
 
             return NextResponse.json(
                 {
@@ -223,7 +279,8 @@ export async function POST(request) {
                 }
                 continue;
             }
-            console.error("Error creating short link:", error);
+            captureServerError("api.links.post", error);
+            recordMetric("qrquick.links.created", 1, { outcome: "error" });
             return NextResponse.json(
                 {
                     code: "INTERNAL_ERROR",

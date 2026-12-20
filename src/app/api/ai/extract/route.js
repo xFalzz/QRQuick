@@ -167,8 +167,8 @@ export async function POST(request) {
         );
     }
 
-    // Enforce per-account quota only after auth & payload validation pass
-    const quota = enforceAiQuota(request.headers, session.user.id);
+    // Enforce persistent per-account quota only after auth & payload validation pass
+    const quota = await enforceAiQuota(request.headers, session.user.id);
     if (!quota.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: quota.message },

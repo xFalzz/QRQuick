@@ -1,29 +1,29 @@
-# QRQuick — Optical Print Proof QR Studio, Smart Short Links & QRQuick AI
+# QRQuick | Optical Print Proof QR Studio, Smart Short Links, Bio Menus & Hosted MCP
 
-> QRQuick (https://qrquicks.vercel.app) is a free, ad-free bilingual (English / Indonesian) web platform for generating permanent static QR codes, trackable dynamic short links, bulk CSV-to-ZIP QR packs, EMVCo CRC-16 verified QRIS cashier standees, and account-protected QRQuick AI campaigns.
+> QRQuick (https://qrquicks.vercel.app) is a free, ad-free bilingual (English / Indonesian) PWA web platform for generating permanent static QR codes, trackable dynamic short links, bulk static & dynamic CSV-to-ZIP QR packs, EMVCo CRC-16 verified QRIS cashier standees, mobile Link-in-Bio & Digital QR Menu micro-pages, team workspaces with RBAC, scoped REST API v1 + hosted MCP server, and account-protected QRQuick AI campaigns.
 
-For complete factual specifications, security architecture, and API examples, see: https://qrquicks.vercel.app/llms-full.txt
+For complete factual specifications, security architecture, and API/MCP examples, see: https://qrquicks.vercel.app/llms-full.txt
 
 ## Core Web Pages
 - [Home](https://qrquicks.vercel.app/): Official homepage, instant URL shortener, and platform comparison table
 - [QR Code Studio](https://qrquicks.vercel.app/studio): Print-ready QR generator for 14 payload types (URL, WiFi, WhatsApp, vCard, Email, Phone, SMS, Maps, Event, PDF, Drive, Apps, Image, Text) with live WCAG contrast and jsQR scannability verification, custom logos, CTA frames, 512-2048px PNG/WEBP, vector SVG, A6 Standee PDF, and A4 12-up Sticker Sheet PDF
-- [Smart URL Shortener](https://qrquicks.vercel.app/shorten): Custom aliases, UTM builder, expiration dates, atomic click limits, scrypt password gates, and automatic iOS/Android OS routing
+- [Smart URL Shortener](https://qrquicks.vercel.app/shorten): Custom aliases, UTM builder, expiration dates, atomic click limits, scrypt password gates, automatic iOS/Android OS routing, and automated anti-phishing URL screening
 - [Track & Live Scanner](https://qrquicks.vercel.app/track): 14-day scan analytics, device/browser/country breakdowns, CSV export, browser camera and image QR decoder, and full dynamic link management
-- [Bulk CSV-to-ZIP](https://qrquicks.vercel.app/bulk): Generate up to 100 static PNG or vector SVG QR codes locally in the browser with RFC 4180 CSV parsing and manifest.csv
+- [Bulk CSV-to-ZIP](https://qrquicks.vercel.app/bulk): Generate up to 100 static PNG/SVG QR codes offline in the browser OR batch-create up to 50 trackable dynamic short links synced to your Cloud Dashboard with manifest.csv
 - [QRIS Cashier Standee Maker](https://qrquicks.vercel.app/qris): EMVCo CRC-16/CCITT-FALSE checksum validation and mandatory byte-for-byte round-trip verification for Indonesian merchant QRIS standees (A6/A5 PDF and high-res PNG)
-- [QRQuick AI Studio](https://qrquicks.vercel.app/ai): Account-protected QRQuick AI tools (Photo-to-QR Vision extraction, WCAG-verified Brand-DNA Styler, and draft-only multi-channel UTM Campaign Planner)
-- [Dedicated Generators](https://qrquicks.vercel.app/tools/wifi-qr): Direct landing pages for [WiFi QR](https://qrquicks.vercel.app/tools/wifi-qr), [WhatsApp QR](https://qrquicks.vercel.app/tools/whatsapp-qr), [vCard QR](https://qrquicks.vercel.app/tools/vcard-qr), [URL Shortener](https://qrquicks.vercel.app/tools/url-shortener), and [Calendar Event QR](https://qrquicks.vercel.app/tools/event-qr)
-- [Developers & REST API](https://qrquicks.vercel.app/developers): Public REST JSON API v1 reference and live health probe
+- [Bio & Digital Menu Builder](https://qrquicks.vercel.app/bio): Publish mobile-first Link-in-Bio hubs and cafe digital menus at `/u/{slug}` with automatic print-ready QR codes
+- [QRQuick AI Studio](https://qrquicks.vercel.app/ai): Account-protected QRQuick AI tools (Photo-to-QR Vision extraction, WCAG-verified Brand-DNA Styler, and draft-only multi-channel UTM Campaign Planner) with PostgreSQL-persistent daily quotas
+- [Cloud Dashboard](https://qrquicks.vercel.app/dashboard): Synced links, Team Workspaces with RBAC (ADMIN/EDITOR/VIEWER), Campaign Folders, Scoped API Keys (`qrq_live_...`), Bio/Menu manager, and Email Verification
+- [Developers, REST API v1 & Hosted MCP](https://qrquicks.vercel.app/developers): Authenticated REST API v1 reference, live health probe, and Streamable HTTP MCP server documentation
 - [Pricing & Waitlist](https://qrquicks.vercel.app/pricing): Free Forever active tier plus transparent status for upcoming Pro and Business tiers
-- [Use Cases](https://qrquicks.vercel.app/use-cases): Real-world workflows for cafes, events, marketing agencies, and UMKM merchants
 - [Security Architecture](https://qrquicks.vercel.app/security), [About](https://qrquicks.vercel.app/about), [Privacy Policy](https://qrquicks.vercel.app/privacy), [Terms](https://qrquicks.vercel.app/terms), [Report Abuse](https://qrquicks.vercel.app/report)
 
-## Public REST Endpoints
-- `POST /api/links`: Create a validated dynamic short link (supports customSlug, iosUrl, androidUrl, expiresAt, maxClicks, password)
-- `GET /api/links/{shortCode}`: Retrieve metadata and 30-day scan analytics (destination and detailed stats are redacted on protected links unless authenticated)
-- `PATCH /api/links/{shortCode}`: Update destination, routing, limits, active status, or password (requires owner session or `X-Edit-Token`)
-- `DELETE /api/links/{shortCode}`: Permanently delete a dynamic link and its scan events (requires owner session or `X-Edit-Token`)
-- `GET /api/health`: Live service, PostgreSQL, and QRQuick AI availability status
+## REST API v1 & Hosted MCP Endpoints
+- `POST /api/mcp`: Hosted Model Context Protocol (JSON-RPC 2.0 Streamable HTTP) exposing `create_short_link`, `list_links`, `get_link_stats`, `generate_qr_payload`, and `verify_qris_payload` (Bearer `qrq_live_...` with `mcp:use` scope)
+- `GET /api/v1/links` & `POST /api/v1/links`: Cursor-paginated listing and screened link creation via scoped Bearer API key
+- `GET/PATCH/DELETE /api/v1/links/{code}`: Inspect analytics, update, or delete scoped short links
+- `POST /api/links/bulk`: Batch-create up to 50 screened dynamic short links per request
+- `GET /api/health`: Live service readiness, PostgreSQL latency, distributed rate-limit backend, and feature flags
 
 ## Contact & Source
 - Contact: qrquicks@gmail.com

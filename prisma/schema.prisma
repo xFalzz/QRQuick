@@ -7,17 +7,24 @@ datasource db {
 }
 
 model User {
-  id            String    @id
-  name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
-  image         String?
-  plan          String    @default("free") @db.VarChar(32)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  links         Link[]
+  id              String            @id
+  name            String
+  email           String            @unique
+  emailVerified   Boolean           @default(false)
+  image           String?
+  plan            String            @default("free") @db.VarChar(32)
+  role            String            @default("user") @db.VarChar(24)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  sessions        Session[]
+  accounts        Account[]
+  links           Link[]
+  ownedWorkspaces Workspace[]       @relation("WorkspaceOwner")
+  memberships     WorkspaceMember[]
+  folders         CampaignFolder[]
+  apiKeys         ApiKey[]
+  bioPages        BioPage[]
+  auditLogs       AuditLog[]
 
   @@map("user")
 }
@@ -69,28 +76,107 @@ model Verification {
   @@map("verification")
 }
 
+model RateLimitBucket {
+  key       String   @id @db.VarChar(180)
+  count     Int      @default(1)
+  windowMs  Int
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+}
+
+model Workspace {
+  id        String            @id @default(cuid())
+  name      String            @db.VarChar(80)
+  slug      String            @unique @db.VarChar(64)
+  ownerId   String
+  owner     User              @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  members   WorkspaceMember[]
+  invites   WorkspaceInvite[]
+  folders   CampaignFolder[]
+  links     Link[]
+  apiKeys   ApiKey[]
+  bioPages  BioPage[]
+
+  @@index([ownerId])
+}
+
+model WorkspaceMember {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        String    @default("VIEWER") @db.VarChar(16)
+  createdAt   DateTime  @default(now())
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model WorkspaceInvite {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email       String    @db.VarChar(255)
+  role        String    @default("EDITOR") @db.VarChar(16)
+  tokenHash   String    @unique @db.VarChar(64)
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, email])
+  @@index([expiresAt])
+}
+
+model CampaignFolder {
+  id          String     @id @default(cuid())
+  name        String     @db.VarChar(64)
+  color       String     @default("#1D4ED8") @db.VarChar(16)
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  links       Link[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([workspaceId, createdAt])
+}
+
 model Link {
-  id            String      @id @default(cuid())
-  shortLink     String      @unique @db.VarChar(64)
-  longLink      String      @db.VarChar(2048)
-  iosUrl        String?     @db.VarChar(2048)
-  androidUrl    String?     @db.VarChar(2048)
-  passwordHash  String?     @db.VarChar(128)
+  id            String          @id @default(cuid())
+  shortLink     String          @unique @db.VarChar(64)
+  longLink      String          @db.VarChar(2048)
+  iosUrl        String?         @db.VarChar(2048)
+  androidUrl    String?         @db.VarChar(2048)
+  passwordHash  String?         @db.VarChar(128)
   maxClicks     Int?
-  clicks        Int         @default(0)
-  qrType        String      @default("url") @db.VarChar(32)
-  label         String?     @db.VarChar(120)
-  editTokenHash String?     @db.VarChar(64)
-  isActive      Boolean     @default(true)
+  clicks        Int             @default(0)
+  qrType        String          @default("url") @db.VarChar(32)
+  label         String?         @db.VarChar(120)
+  editTokenHash String?         @db.VarChar(64)
+  isActive      Boolean         @default(true)
   expiresAt     DateTime?
   userId        String?
-  user          User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  user          User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  workspaceId   String?
+  workspace     Workspace?      @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  folderId      String?
+  folder        CampaignFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
   scanEvents    ScanEvent[]
 
   @@index([createdAt])
   @@index([userId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([folderId])
 }
 
 model ScanEvent {
@@ -110,16 +196,77 @@ model ScanEvent {
 }
 
 model AbuseReport {
-  id             String   @id @default(cuid())
-  shortLink      String?  @db.VarChar(64)
-  targetUrl      String   @db.VarChar(2048)
-  reason         String   @db.VarChar(64)
-  details        String?  @db.VarChar(1000)
-  reporterIpHash String?  @db.VarChar(64)
-  status         String   @default("open") @db.VarChar(24)
-  createdAt      DateTime @default(now())
+  id             String    @id @default(cuid())
+  shortLink      String?   @db.VarChar(64)
+  targetUrl      String    @db.VarChar(2048)
+  reason         String    @db.VarChar(64)
+  details        String?   @db.VarChar(1000)
+  reporterIpHash String?   @db.VarChar(64)
+  status         String    @default("open") @db.VarChar(24)
+  reviewedById   String?
+  reviewedAt     DateTime?
+  resolutionNote String?   @db.VarChar(500)
+  actionTaken    String?   @db.VarChar(48)
+  createdAt      DateTime  @default(now())
 
   @@index([status, createdAt])
+  @@index([shortLink])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String   @db.VarChar(64)
+  targetType String   @db.VarChar(32)
+  targetId   String   @db.VarChar(128)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+}
+
+model ApiKey {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String     @db.VarChar(80)
+  keyPrefix   String     @db.VarChar(24)
+  keyHash     String     @unique @db.VarChar(64)
+  scopes      String[]
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime   @default(now())
+
+  @@index([userId, revokedAt])
+  @@index([workspaceId])
+}
+
+model BioPage {
+  id          String     @id @default(cuid())
+  slug        String     @unique @db.VarChar(48)
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  mode        String     @default("bio") @db.VarChar(16)
+  title       String     @db.VarChar(100)
+  subtitle    String?    @db.VarChar(240)
+  badge       String?    @db.VarChar(48)
+  theme       String     @default("print-proof") @db.VarChar(24)
+  accentColor String     @default("#1D4ED8") @db.VarChar(16)
+  items       Json
+  isPublished Boolean    @default(true)
+  views       Int        @default(0)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([userId, updatedAt])
+  @@index([workspaceId])
 }
 
 model PlanWaitlist {

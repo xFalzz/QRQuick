@@ -9,6 +9,7 @@ const STATIC_ROUTES = [
     { path: "/track", priority: 0.9, changeFrequency: "weekly" },
     { path: "/bulk", priority: 0.9, changeFrequency: "monthly" },
     { path: "/qris", priority: 0.9, changeFrequency: "monthly" },
+    { path: "/bio", priority: 0.9, changeFrequency: "weekly" },
     { path: "/ai", priority: 0.9, changeFrequency: "weekly" },
     { path: "/use-cases", priority: 0.85, changeFrequency: "monthly" },
     { path: "/pricing", priority: 0.85, changeFrequency: "monthly" },

@@ -22,11 +22,11 @@ export default function BulkPage() {
             />
             <PageHeader
                 containerClass="mb-8"
-                badge={["QRQuick Batch Production · 100% Client-Side ZIP", "QRQuick Produksi Massal · 100% ZIP di Browser"]}
+                badge={["QRQuick Batch Production · Static Offline & Dynamic Trackable", "QRQuick Produksi Massal · Statis Offline & Dinamis Terlacak"]}
                 title={["Bulk CSV-to-ZIP QR Generator", "Generator QR Massal CSV-ke-ZIP"]}
                 description={[
-                    "Create table menus, event badges, asset inventory labels, or packaging codes in seconds. Every QR code is rendered locally and packed with a manifest CSV.",
-                    "Buat kode menu meja, kartu peserta acara, label inventaris aset, atau stiker kemasan dalam hitungan detik. Semua QR dirender lokal dan dikemas bersama manifest CSV.",
+                    "Create up to 100 offline static QR codes locally or batch-generate up to 50 trackable dynamic short links synced to your Cloud Dashboard and exported with manifest.csv.",
+                    "Buat hingga 100 QR statis offline di browser atau cetak massal hingga 50 short link dinamis terlacak yang tersinkron ke Dashboard Cloud lengkap dengan manifest.csv.",
                 ]}
             />
             <BulkQrWorkspace />

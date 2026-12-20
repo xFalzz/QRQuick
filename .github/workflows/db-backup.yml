@@ -1,0 +1,38 @@
+name: Scheduled Database Backup
+
+on:
+  schedule:
+    - cron: "0 20 * * 0" # Weekly Sunday 20:00 UTC (Monday 03:00 WIB)
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    if: ${{ secrets.DATABASE_URL != '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Run logical JSON snapshot backup
+        run: npm run db:backup
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Upload encrypted retention artifact (30 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: qrquick-db-backup-${{ github.run_number }}
+          path: backups/*.json
+          retention-days: 30

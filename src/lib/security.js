@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { promisify } from "node:util";
+import { getPrisma, isDatabaseConfigured } from "./prisma";
 
 const scryptAsync = promisify(crypto.scrypt);
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
@@ -15,6 +16,18 @@ export function generateShortCode(length = 8) {
 
 export function generateEditToken() {
     return crypto.randomBytes(24).toString("base64url");
+}
+
+export function generateInviteToken() {
+    return crypto.randomBytes(24).toString("base64url");
+}
+
+export function generateApiKeySecret() {
+    const rawHex = crypto.randomBytes(24).toString("hex");
+    const secret = `qrq_live_${rawHex}`;
+    const prefix = secret.slice(0, 16);
+    const hash = hashToken(secret);
+    return { secret, prefix, hash };
 }
 
 export function hashToken(token) {
@@ -62,7 +75,6 @@ function getAnalyticsSalt() {
             .digest("hex");
     }
     if (process.env.NODE_ENV === "production") {
-        // Derive an ephemeral per-boot random salt rather than using a known static string
         if (!globalThis.__qrquickEphemeralSalt) {
             globalThis.__qrquickEphemeralSalt = crypto.randomBytes(32).toString("hex");
         }
@@ -126,8 +138,7 @@ export function parseUserAgent(ua = "") {
 }
 
 /**
- * Sliding-window per-bucket rate limiter.
- * Stores each key's own windowMs so pruning never truncates long-window buckets (e.g. 24h AI quota).
+ * Local in-memory sliding-window rate limiter (used in tests and as automatic fallback).
  */
 const rateLimitStore = globalThis.__qrquickRateLimitV2 ?? new Map();
 globalThis.__qrquickRateLimitV2 = rateLimitStore;
@@ -149,12 +160,103 @@ export function checkRateLimit(key, { limit = 30, windowMs = 60_000 } = {}) {
     const existing = (prev?.timestamps ?? []).filter((t) => t > cutoff);
     if (existing.length >= limit) {
         const retryAfterSec = Math.max(1, Math.ceil((existing[0] + windowMs - now) / 1000));
-        return { allowed: false, remaining: 0, retryAfterSec };
+        return { allowed: false, remaining: 0, retryAfterSec, backend: "memory" };
     }
 
     existing.push(now);
     rateLimitStore.set(key, { timestamps: existing, windowMs });
-    return { allowed: true, remaining: limit - existing.length, retryAfterSec: 0 };
+    return { allowed: true, remaining: limit - existing.length, retryAfterSec: 0, backend: "memory" };
+}
+
+/**
+ * Atomic PostgreSQL-backed distributed rate limiter & persistent quota counter.
+ * Shared across all Vercel serverless instances via single atomic UPSERT.
+ * Falls back cleanly to in-memory checkRateLimit when DATABASE_URL is absent or unreachable.
+ */
+export async function checkDistributedRateLimit(key, { limit = 30, windowMs = 60_000 } = {}) {
+    const safeKey = String(key).slice(0, 180);
+    if (!isDatabaseConfigured()) {
+        return checkRateLimit(safeKey, { limit, windowMs });
+    }
+
+    try {
+        const prisma = getPrisma();
+        const now = new Date();
+        const nextResetAt = new Date(now.getTime() + windowMs);
+
+        // Opportunistic expired bucket cleanup (~2% of calls) to keep table compact
+        if (Math.random() < 0.02) {
+            prisma.rateLimitBucket
+                .deleteMany({ where: { resetAt: { lt: now } } })
+                .catch(() => {});
+        }
+
+        const rows = await prisma.$queryRaw`
+            INSERT INTO "RateLimitBucket" ("key", "count", "windowMs", "resetAt", "updatedAt")
+            VALUES (${safeKey}, 1, ${windowMs}, ${nextResetAt}, ${now})
+            ON CONFLICT ("key") DO UPDATE SET
+                "count" = CASE
+                    WHEN "RateLimitBucket"."resetAt" <= ${now} THEN 1
+                    ELSE "RateLimitBucket"."count" + 1
+                END,
+                "windowMs" = ${windowMs},
+                "resetAt" = CASE
+                    WHEN "RateLimitBucket"."resetAt" <= ${now} THEN ${nextResetAt}
+                    ELSE "RateLimitBucket"."resetAt"
+                END,
+                "updatedAt" = ${now}
+            RETURNING "count", "resetAt"
+        `;
+
+        const row = Array.isArray(rows) ? rows[0] : null;
+        if (!row) {
+            return checkRateLimit(safeKey, { limit, windowMs });
+        }
+
+        const count = Number(row.count || 0);
+        const resetAtMs = new Date(row.resetAt).getTime();
+        if (count > limit) {
+            const retryAfterSec = Math.max(1, Math.ceil((resetAtMs - Date.now()) / 1000));
+            return { allowed: false, remaining: 0, retryAfterSec, backend: "postgres" };
+        }
+
+        return {
+            allowed: true,
+            remaining: Math.max(0, limit - count),
+            retryAfterSec: 0,
+            backend: "postgres",
+        };
+    } catch {
+        return checkRateLimit(safeKey, { limit, windowMs });
+    }
+}
+
+/**
+ * Reads current remaining quota for a distributed bucket without incrementing it.
+ */
+export async function getDistributedQuotaRemaining(key, limit) {
+    const safeKey = String(key).slice(0, 180);
+    if (!isDatabaseConfigured()) {
+        const prev = rateLimitStore.get(safeKey);
+        if (!prev) return limit;
+        const cutoff = Date.now() - (prev.windowMs || 24 * 60 * 60 * 1000);
+        const active = prev.timestamps.filter((t) => t > cutoff).length;
+        return Math.max(0, limit - active);
+    }
+
+    try {
+        const prisma = getPrisma();
+        const bucket = await prisma.rateLimitBucket.findUnique({
+            where: { key: safeKey },
+            select: { count: true, resetAt: true },
+        });
+        if (!bucket || bucket.resetAt <= new Date()) {
+            return limit;
+        }
+        return Math.max(0, limit - bucket.count);
+    } catch {
+        return limit;
+    }
 }
 
 export function isJsonContentType(headers) {

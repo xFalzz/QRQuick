@@ -2,31 +2,55 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Activity, CheckCircle2, Code2, Cpu, RefreshCw, Terminal } from "lucide-react";
+import { Activity, Bot, Check, CheckCircle2, Code2, Copy, Cpu, KeyRound, RefreshCw, Terminal } from "lucide-react";
 import { useLang } from "@/components/LanguageProvider";
 import { safeReadJson } from "@/lib/utils";
 
-const CURL_CREATE = `curl -X POST https://qrquicks.vercel.app/api/links \\
+const CURL_V1_CREATE = `curl -X POST https://qrquicks.vercel.app/api/v1/links \\
   -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer qrq_live_YOUR_API_KEY" \\
   -d '{
     "longLink": "https://example.com/launch",
     "customSlug": "launch-2026",
     "label": "Press Kit",
-    "iosUrl": "https://apps.apple.com/app/id123456789",
     "maxClicks": 5000
   }'`;
 
-const CURL_STATS = `curl https://qrquicks.vercel.app/api/links/launch-2026`;
+const CURL_V1_LIST = `curl "https://qrquicks.vercel.app/api/v1/links?limit=20" \\
+  -H "Authorization: Bearer qrq_live_YOUR_API_KEY"`;
 
-const CURL_PATCH = `curl -X PATCH https://qrquicks.vercel.app/api/links/launch-2026 \\
+const CURL_MCP_TOOLS = `curl -X POST https://qrquicks.vercel.app/api/mcp \\
   -H "Content-Type: application/json" \\
-  -H "X-Edit-Token: YOUR_PRIVATE_EDIT_TOKEN" \\
-  -d '{"longLink": "https://example.com/updated-target"}'`;
+  -H "Authorization: Bearer qrq_live_YOUR_API_KEY" \\
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "name": "create_short_link",
+      "arguments": {
+        "longLink": "https://example.com/menu",
+        "label": "AI Agent Menu Link"
+      }
+    }
+  }'`;
+
+const MCP_CLIENT_CONFIG = `{
+  "mcpServers": {
+    "qrquick": {
+      "url": "https://qrquicks.vercel.app/api/mcp",
+      "headers": {
+        "Authorization": "Bearer qrq_live_YOUR_API_KEY"
+      }
+    }
+  }
+}`;
 
 export default function DevelopersView() {
     const { pick } = useLang();
     const [health, setHealth] = useState(null);
     const [checking, setChecking] = useState(false);
+    const [copiedMcp, setCopiedMcp] = useState(false);
 
     const runHealthCheck = async () => {
         setChecking(true);
@@ -41,50 +65,85 @@ export default function DevelopersView() {
         }
     };
 
+    const handleCopyMcp = async () => {
+        try {
+            await navigator.clipboard.writeText(MCP_CLIENT_CONFIG);
+            setCopiedMcp(true);
+            setTimeout(() => setCopiedMcp(false), 2000);
+        } catch {
+            // ignore
+        }
+    };
+
     const endpoints = [
         {
-            method: "POST",
-            path: "/api/links",
-            limit: pick("25 req / min", "25 req / menit"),
+            method: "GET",
+            path: "/api/v1/links",
+            auth: "Bearer qrq_live_... (links:read)",
+            limit: "120 req / min",
             desc: pick(
-                "Create a dynamic short link (supports customSlug, iosUrl, androidUrl, expiresAt, maxClicks, password).",
-                "Membuat short link dinamis (mendukung customSlug, iosUrl, androidUrl, expiresAt, maxClicks, password).",
+                "Cursor-paginated list of links owned by your account or API key workspace.",
+                "Daftar link terpaginasi cursor milik akun atau workspace API key Anda.",
+            ),
+        },
+        {
+            method: "POST",
+            path: "/api/v1/links",
+            auth: "Bearer qrq_live_... (links:write)",
+            limit: "120 req / min",
+            desc: pick(
+                "Create a screened dynamic short link with customSlug, OS routing, expiry, maxClicks, or password.",
+                "Membuat short link dinamis tersaring anti-phishing dengan customSlug, routing OS, kedaluwarsa, maxClicks, atau sandi.",
             ),
         },
         {
             method: "GET",
-            path: "/api/links/{shortCode}",
-            limit: pick("60 req / min", "60 req / menit"),
+            path: "/api/v1/links/{code}",
+            auth: "Bearer qrq_live_... (links:read | stats:read)",
+            limit: "120 req / min",
             desc: pick(
-                "Fetch link metadata and 30-day scan analytics (pass X-Edit-Token or owner session for password-protected links).",
-                "Mengambil metadata link dan analitik scan 30 hari (sertakan X-Edit-Token atau sesi pemilik untuk link ber-kata sandi).",
+                "Fetch link metadata and 30-day unique/total scan analytics for a scoped short code.",
+                "Mengambil metadata link dan analitik scan 30 hari untuk short code dalam cakupan API key.",
             ),
         },
         {
-            method: "PATCH",
-            path: "/api/links/{shortCode}",
-            limit: pick("30 req / min", "30 req / menit"),
+            method: "PATCH / DELETE",
+            path: "/api/v1/links/{code}",
+            auth: "Bearer qrq_live_... (links:write)",
+            limit: "120 req / min",
             desc: pick(
-                "Update destination, routing, pause status, limits, or password using X-Edit-Token or owner session.",
-                "Memperbarui URL tujuan, routing, status jeda, batas klik, atau sandi dengan header X-Edit-Token atau sesi pemilik.",
+                "Update destination, pause/resume status, limits, or delete a scoped short link.",
+                "Memperbarui tujuan, status jeda, batas klik, atau menghapus short link.",
             ),
         },
         {
-            method: "DELETE",
-            path: "/api/links/{shortCode}",
-            limit: pick("30 req / min", "30 req / menit"),
+            method: "POST",
+            path: "/api/links/bulk",
+            auth: "Session or Bearer (links:write)",
+            limit: "6 batches / 10m",
             desc: pick(
-                "Permanently delete a short link and its scan events using X-Edit-Token or owner session.",
-                "Menghapus permanen short link dan data scan-nya menggunakan header X-Edit-Token atau sesi pemilik.",
+                "Batch-create up to 50 anti-phishing-screened dynamic links in one request with optional folderId.",
+                "Membuat massal hingga 50 link dinamis tersaring anti-phishing dalam satu permintaan lengkap dengan folderId.",
+            ),
+        },
+        {
+            method: "POST",
+            path: "/api/mcp",
+            auth: "Bearer qrq_live_... (mcp:use)",
+            limit: "120 req / min",
+            desc: pick(
+                "Hosted Model Context Protocol (JSON-RPC 2.0) server exposing 5 tools for AI agents.",
+                "Server Hosted Model Context Protocol (JSON-RPC 2.0) yang menyediakan 5 alat siap pakai untuk AI agent.",
             ),
         },
         {
             method: "GET",
             path: "/api/health",
-            limit: pick("Public", "Publik"),
+            auth: pick("Public", "Publik"),
+            limit: pick("Cached 5s", "Cache 5 dtk"),
             desc: pick(
-                "Check live database connectivity and server QRQuick AI availability.",
-                "Memeriksa konektivitas database dan ketersediaan QRQuick AI di server.",
+                "Live readiness probe returning PostgreSQL latency, distributed rate limit backend, and feature status.",
+                "Probe kesiapan sistem berisi latensi PostgreSQL, backend rate limit terdistribusi, dan status fitur.",
             ),
         },
     ];
@@ -92,44 +151,49 @@ export default function DevelopersView() {
     return (
         <div className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6 sm:pb-16 sm:pt-8">
             <span className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--brand-accent)]">
-                {pick("REST API v1 · /llms.txt · Agent Ready", "REST API v1 · /llms.txt · Siap AI Agent")}
+                {pick("REST API v1 · Scoped API Keys · Hosted MCP Server", "REST API v1 · API Key Ber-Scope · Hosted MCP Server")}
             </span>
             <h1 className="mt-2 font-[family-name:var(--font-display)] text-[1.9rem] leading-[1.08] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl lg:text-5xl">
-                {pick("Developers & AI Agent Integration", "Portal Developer & Integrasi AI Agent")}
+                {pick("Developers & AI Agent Platform", "Portal Developer & Platform AI Agent")}
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-[var(--ink-secondary)] sm:text-base">
                 {pick(
-                    "Automate dynamic short-link creation, inspect scan telemetry, and connect AI agents cleanly using QRQuick JSON endpoints and machine-readable specs.",
-                    "Otomatiskan pembuatan short link dinamis, baca telemetri scan, dan hubungkan AI agent secara aman melalui endpoint JSON QRQuick.",
+                    "Generate scoped qrq_live_ API keys from your Dashboard to automate dynamic short links, bulk campaigns, scan analytics, and direct Model Context Protocol (MCP) tool calls.",
+                    "Buat API key qrq_live_ ber-scope dari Dashboard Anda untuk mengotomatisasi short link dinamis, kampanye massal, analitik scan, dan panggilan alat Model Context Protocol (MCP).",
                 )}
             </p>
 
-            {/* Live Health Tester */}
+            {/* Quick CTA + Live Health Tester */}
             <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
                 <div className="flex items-start gap-3">
                     <Activity className="mt-0.5 h-5 w-5 text-[var(--status-good)]" aria-hidden="true" />
                     <div>
                         <h2 className="text-sm font-bold text-[var(--ink-primary)]">
-                            {pick("Live System Health Check", "Cek Status Sistem Langsung")}
+                            {pick("Live System Readiness Probe", "Cek Kesiapan Sistem Langsung")}
                         </h2>
                         <p className="text-xs text-[var(--ink-secondary)]">
                             {health
-                                ? `Status: ${health.status} | DB: ${health.database || "-"} | AI: ${
-                                      health.aiConfigured ? pick("enabled", "aktif") : pick("standby", "siaga")
-                                  }`
+                                ? `v${health.version || "5.0.0"} | Status: ${health.status} | DB: ${health.database || "-"} (${health.dbLatencyMs ?? "-"}ms) | RateLimit: ${health.distributedRateLimit || "-"} | MCP: active`
                                 : pick(
-                                      "Ping GET /api/health to verify live PostgreSQL and AI runtime status.",
-                                      "Ping GET /api/health untuk memeriksa koneksi PostgreSQL dan runtime AI.",
+                                      "Ping GET /api/health to verify live PostgreSQL latency, distributed quotas, and MCP readiness.",
+                                      "Ping GET /api/health untuk memeriksa latensi PostgreSQL, kuota terdistribusi, dan kesiapan MCP.",
                                   )}
                         </p>
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                        href="/dashboard"
+                        className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)]"
+                    >
+                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                        {pick("Create API Key in Dashboard", "Buat API Key di Dashboard")}
+                    </Link>
                     <button
                         type="button"
                         disabled={checking}
                         onClick={runHealthCheck}
-                        className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)] disabled:opacity-50"
+                        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-strong)] px-4 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50"
                     >
                         {checking ? (
                             <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -138,19 +202,87 @@ export default function DevelopersView() {
                         )}
                         {pick("Ping /api/health", "Uji /api/health")}
                     </button>
-                    <a
-                        href="/llms.txt"
-                        className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-strong)] px-4 font-mono text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                    <Link
+                        href="/api/mcp"
+                        prefetch={false}
+                        className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border-hairline)] px-4 font-mono text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
                     >
-                        {pick("View /llms.txt", "Lihat /llms.txt")}
-                    </a>
+                        GET /api/mcp
+                    </Link>
                 </div>
             </div>
+
+            {/* Hosted MCP Server Section */}
+            <section className="mt-8 rounded-2xl border border-[var(--brand-solid)]/30 bg-[var(--bg-surface)] p-5 sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <span className="inline-flex items-center gap-1.5 rounded bg-[var(--brand-tint)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--brand-accent)]">
+                            <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+                            MCP 2025-03-26 · Streamable HTTP
+                        </span>
+                        <h2 className="mt-2 font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)] sm:text-3xl">
+                            {pick("Hosted QRQuick MCP Server", "Server Hosted MCP QRQuick")}
+                        </h2>
+                        <p className="mt-1 max-w-2xl text-sm text-[var(--ink-secondary)]">
+                            {pick(
+                                "Connect Antigravity, Claude Desktop, Cursor, or custom AI agents directly to https://qrquicks.vercel.app/api/mcp with a scoped API key.",
+                                "Hubungkan Antigravity, Claude Desktop, Cursor, atau AI agent kustom langsung ke https://qrquicks.vercel.app/api/mcp menggunakan API key ber-scope.",
+                            )}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleCopyMcp}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                    >
+                        {copiedMcp ? <Check className="h-3.5 w-3.5 text-[var(--status-good)]" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedMcp ? pick("Copied JSON", "JSON Disalin") : pick("Copy MCP Config", "Salin Konfigurasi MCP")}
+                    </button>
+                </div>
+
+                <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[var(--ink-primary)]">
+                            {pick("Client Configuration (mcpServers)", "Konfigurasi Klien (mcpServers)")}
+                        </p>
+                        <pre className="mt-2 max-w-full overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-3.5 font-mono text-xs leading-relaxed text-[var(--ink-primary)]">
+                            <code>{MCP_CLIENT_CONFIG}</code>
+                        </pre>
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                        <p className="text-xs font-semibold text-[var(--ink-primary)]">
+                            {pick("5 Built-In MCP Tools", "5 Alat MCP Bawaan")}
+                        </p>
+                        <ul className="space-y-1.5 text-xs text-[var(--ink-secondary)]">
+                            <li className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2">
+                                <code className="font-mono font-bold text-[var(--brand-accent)]">create_short_link</code>:{" "}
+                                {pick("Create an anti-phishing-checked dynamic link", "Buat link dinamis tersaring anti-phishing")}
+                            </li>
+                            <li className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2">
+                                <code className="font-mono font-bold text-[var(--brand-accent)]">list_links</code>:{" "}
+                                {pick("Search and paginate your cloud links", "Cari dan daftar link cloud Anda")}
+                            </li>
+                            <li className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2">
+                                <code className="font-mono font-bold text-[var(--brand-accent)]">get_link_stats</code>:{" "}
+                                {pick("Query 30-day clicks & unique scan telemetry", "Ambil klik 30 hari & telemetri scan unik")}
+                            </li>
+                            <li className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2">
+                                <code className="font-mono font-bold text-[var(--brand-accent)]">generate_qr_payload</code>:{" "}
+                                {pick("Build WiFi, vCard, WhatsApp, Event payloads + WCAG check", "Buat payload WiFi, vCard, WhatsApp, Event + cek WCAG")}
+                            </li>
+                            <li className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2">
+                                <code className="font-mono font-bold text-[var(--brand-accent)]">verify_qris_payload</code>:{" "}
+                                {pick("Verify EMVCo QRIS CRC-16 checksum & merchant info", "Verifikasi checksum CRC-16 QRIS EMVCo & data merchant")}
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
 
             {/* Endpoints: Mobile Cards (< md) + Desktop Table (md+) */}
             <section className="mt-8 sm:mt-10">
                 <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
-                    {pick("Public REST Endpoints", "Endpoint REST Publik")}
+                    {pick("REST API v1 & Agent Endpoints", "Endpoint REST API v1 & Agent")}
                 </h2>
 
                 <div className="mt-4 space-y-3 md:hidden">
@@ -172,7 +304,8 @@ export default function DevelopersView() {
                                     {ep.limit}
                                 </span>
                             </div>
-                            <p className="mt-2 text-xs leading-relaxed text-[var(--ink-secondary)]">{ep.desc}</p>
+                            <p className="mt-1.5 font-mono text-[11px] text-[var(--brand-accent)]">{ep.auth}</p>
+                            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">{ep.desc}</p>
                         </div>
                     ))}
                 </div>
@@ -183,7 +316,8 @@ export default function DevelopersView() {
                             <tr>
                                 <th className="px-4 py-3">{pick("Method", "Metode")}</th>
                                 <th className="px-4 py-3">Endpoint</th>
-                                <th className="px-4 py-3">{pick("Rate Limit", "Batas Laju")}</th>
+                                <th className="px-4 py-3">{pick("Auth / Scope", "Autentikasi / Scope")}</th>
+                                <th className="px-4 py-3">{pick("Limit", "Batas")}</th>
                                 <th className="px-4 py-3">{pick("Description", "Deskripsi")}</th>
                             </tr>
                         </thead>
@@ -192,6 +326,7 @@ export default function DevelopersView() {
                                 <tr key={`${ep.method}-${ep.path}`}>
                                     <td className="px-4 py-3 font-mono text-xs font-bold text-[var(--brand-accent)]">{ep.method}</td>
                                     <td className="px-4 py-3 font-mono text-xs text-[var(--ink-primary)]">{ep.path}</td>
+                                    <td className="px-4 py-3 font-mono text-[11px] text-[var(--ink-secondary)]">{ep.auth}</td>
                                     <td className="px-4 py-3 font-mono text-xs text-[var(--ink-secondary)]">{ep.limit}</td>
                                     <td className="px-4 py-3 text-xs text-[var(--ink-secondary)]">{ep.desc}</td>
                                 </tr>
@@ -201,59 +336,49 @@ export default function DevelopersView() {
                 </div>
             </section>
 
-            {/* Code Snippets (min-w-0 prevents <pre> blocks from expanding grid columns on narrow screens) */}
+            {/* Code Snippets */}
             <section className="mt-8 grid grid-cols-1 gap-5 sm:mt-10 sm:gap-6 lg:grid-cols-2">
-                <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
-                    <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
-                        <Terminal className="h-4 w-4 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
-                        {pick("1. Create a Smart Short Link", "1. Buat Smart Short Link")}
+                <div className="min-w-0 space-y-5">
+                    <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
+                        <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
+                            <Terminal className="h-4 w-4 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
+                            {pick("1. Create Short Link (API v1)", "1. Buat Short Link (API v1)")}
+                        </div>
+                        <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-3.5 font-mono text-xs leading-relaxed text-[var(--ink-primary)] sm:p-4">
+                            <code>{CURL_V1_CREATE}</code>
+                        </pre>
                     </div>
-                    <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-3.5 font-mono text-xs leading-relaxed text-[var(--ink-primary)] sm:p-4">
-                        <code>{CURL_CREATE}</code>
-                    </pre>
-                </div>
 
-                <div className="min-w-0 space-y-5 sm:space-y-6">
                     <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
                         <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
                             <Code2 className="h-4 w-4 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
-                            {pick("2. Query Analytics", "2. Ambil Statistik Analitik")}
+                            {pick("2. List Paginated Links", "2. Ambil Daftar Link Terpaginasi")}
                         </div>
                         <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-3.5 font-mono text-xs leading-relaxed text-[var(--ink-primary)] sm:p-4">
-                            <code>{CURL_STATS}</code>
-                        </pre>
-                    </div>
-
-                    <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
-                        <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
-                            <Cpu className="h-4 w-4 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
-                            {pick("3. Update Destination with Edit Token", "3. Ubah Tujuan dengan Token Edit")}
-                        </div>
-                        <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-3.5 font-mono text-xs leading-relaxed text-[var(--ink-primary)] sm:p-4">
-                            <code>{CURL_PATCH}</code>
+                            <code>{CURL_V1_LIST}</code>
                         </pre>
                     </div>
                 </div>
-            </section>
 
-            {/* AI Agent / MCP Roadmap Card */}
-            <section className="mt-10 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
-                <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
-                    {pick("AI Agent & MCP Interoperability", "Interoperabilitas AI Agent & MCP")}
-                </h2>
-                <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--ink-secondary)]">
-                    {pick(
-                        "QRQuick exposes /llms.txt for automatic agent discovery and enforces strict JSON responses with RFC-style error codes (400, 403, 404, 409, 415, 422, 429). Dedicated scoped API keys and a hosted MCP server for enterprise workspaces are planned on the Business tier.",
-                        "QRQuick menyediakan /llms.txt untuk penemuan otomatis oleh AI agent dan mengembalikan respons JSON ketat lengkap dengan kode galat standar (400, 403, 404, 409, 415, 422, 429). API key ber-scope dan server MCP terkelola dijadwalkan hadir di paket Business.",
-                    )}
-                </p>
-                <div className="mt-4">
-                    <Link
-                        href="/security"
-                        className="text-sm font-semibold text-[var(--brand-accent)] hover:underline"
-                    >
-                        {pick("Read our API & AI Security Architecture ->", "Baca Arsitektur Keamanan API & AI ->")}
-                    </Link>
+                <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
+                        <Cpu className="h-4 w-4 shrink-0 text-[var(--brand-accent)]" aria-hidden="true" />
+                        {pick("3. Call Hosted MCP Tool (JSON-RPC 2.0)", "3. Panggil Alat Hosted MCP (JSON-RPC 2.0)")}
+                    </div>
+                    <pre className="mt-3 max-w-full overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-3.5 font-mono text-xs leading-relaxed text-[var(--ink-primary)] sm:p-4">
+                        <code>{CURL_MCP_TOOLS}</code>
+                    </pre>
+                    <div className="mt-4 flex flex-wrap gap-4 text-xs">
+                        <a href="/llms.txt" className="font-mono font-semibold text-[var(--brand-accent)] hover:underline">
+                            /llms.txt
+                        </a>
+                        <a href="/llms-full.txt" className="font-mono font-semibold text-[var(--brand-accent)] hover:underline">
+                            /llms-full.txt
+                        </a>
+                        <Link href="/security" className="font-semibold text-[var(--brand-accent)] hover:underline">
+                            {pick("Security Architecture ->", "Arsitektur Keamanan ->")}
+                        </Link>
+                    </div>
                 </div>
             </section>
         </div>

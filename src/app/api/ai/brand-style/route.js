@@ -75,7 +75,7 @@ export async function POST(request) {
         );
     }
 
-    const quota = enforceAiQuota(request.headers, session.user.id);
+    const quota = await enforceAiQuota(request.headers, session.user.id);
     if (!quota.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: quota.message },

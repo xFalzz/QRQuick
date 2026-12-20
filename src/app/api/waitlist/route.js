@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getServerSession } from "@/lib/auth";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
-import { checkRateLimit, getClientIp, isJsonContentType } from "@/lib/security";
+import { checkDistributedRateLimit, getClientIp, isJsonContentType } from "@/lib/security";
 
 const waitlistSchema = z.object({
     email: z.string().trim().email("Enter a valid email address.").max(255),
@@ -21,7 +21,7 @@ export async function POST(request) {
     }
 
     const ip = getClientIp(request.headers);
-    const rate = checkRateLimit(`waitlist:post:${ip}`, { limit: 10, windowMs: 10 * 60_000 });
+    const rate = await checkDistributedRateLimit(`waitlist:post:${ip}`, { limit: 10, windowMs: 10 * 60_000 });
     if (!rate.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: "Too many waitlist requests. Please try again later." },

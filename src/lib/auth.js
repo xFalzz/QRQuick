@@ -1,12 +1,33 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { isEmailDeliveryConfigured, sendEmailVerificationEmail, sendPasswordResetEmail } from "./email";
 import { getPrisma, isDatabaseConfigured } from "./prisma";
 
 const globalForAuth = globalThis;
 
+export { isEmailDeliveryConfigured };
+
 export function isGoogleAuthConfigured() {
     return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim());
+}
+
+export function getAdminEmailAllowlist() {
+    const raw = process.env.ADMIN_EMAILS || "";
+    return new Set(
+        raw
+            .split(",")
+            .map((e) => e.trim().toLowerCase())
+            .filter(Boolean),
+    );
+}
+
+export function isAdminUser(user) {
+    if (!user) return false;
+    if (user.role === "admin") return true;
+    const email = String(user.email || "").trim().toLowerCase();
+    if (!email) return false;
+    return getAdminEmailAllowlist().has(email);
 }
 
 function buildTrustedOrigins() {
@@ -51,6 +72,8 @@ export function getAuth() {
         };
     }
 
+    const emailEnabled = isEmailDeliveryConfigured();
+
     const instance = betterAuth({
         appName: "QRQuick",
         basePath: "/api/auth",
@@ -62,6 +85,26 @@ export function getAuth() {
             minPasswordLength: 8,
             maxPasswordLength: 128,
             autoSignIn: true,
+            requireEmailVerification: false,
+            resetPasswordTokenExpiresIn: 3600,
+            sendResetPassword: async ({ user, url }) => {
+                await sendPasswordResetEmail({
+                    to: user.email,
+                    name: user.name,
+                    resetUrl: url,
+                });
+            },
+        },
+        emailVerification: {
+            sendOnSignUp: emailEnabled,
+            autoSignInAfterVerification: true,
+            sendVerificationEmail: async ({ user, url }) => {
+                await sendEmailVerificationEmail({
+                    to: user.email,
+                    name: user.name,
+                    verifyUrl: url,
+                });
+            },
         },
         socialProviders,
         user: {
@@ -69,6 +112,11 @@ export function getAuth() {
                 plan: {
                     type: "string",
                     defaultValue: "free",
+                    input: false,
+                },
+                role: {
+                    type: "string",
+                    defaultValue: "user",
                     input: false,
                 },
             },

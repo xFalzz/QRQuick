@@ -6,12 +6,13 @@ export const TRANSLATIONS = {
         nav: {
             studio: "QR Studio",
             shorten: "Shortener",
-            track: "Track & Scan",
+            track: "Track",
             bulk: "Bulk",
             qris: "QRIS",
+            bio: "Bio / Menu",
             ai: "QRQuick AI",
             pricing: "Pricing",
-            developers: "Developers",
+            developers: "API",
             useCases: "Use Cases",
         },
         hero: {
@@ -43,12 +44,13 @@ export const TRANSLATIONS = {
         nav: {
             studio: "QR Studio",
             shorten: "Shortener",
-            track: "Lacak & Scan",
+            track: "Lacak",
             bulk: "Massal",
             qris: "QRIS",
+            bio: "Bio / Menu",
             ai: "QRQuick AI",
             pricing: "Harga",
-            developers: "Developer",
+            developers: "API",
             useCases: "Solusi",
         },
         hero: {

@@ -126,6 +126,9 @@ export default function AiStudioWorkspace({ initialUser = null }) {
                     configured: Boolean(data?.configured),
                     limits: data?.limits || { perMinute: 8, perDay: 40 },
                 });
+                if (typeof data?.remainingToday === "number") {
+                    setRemainingToday(data.remainingToday);
+                }
             })
             .catch(() => {
                 if (active) setStatus((s) => ({ ...s, loaded: true }));

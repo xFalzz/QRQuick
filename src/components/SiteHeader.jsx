@@ -53,6 +53,7 @@ export default function SiteHeader() {
         { href: "/track", label: t.nav.track },
         { href: "/bulk", label: t.nav.bulk },
         { href: "/qris", label: t.nav.qris },
+        { href: "/bio", label: t.nav.bio },
         { href: "/ai", label: t.nav.ai },
         { href: "/pricing", label: t.nav.pricing },
         { href: "/developers", label: t.nav.developers },

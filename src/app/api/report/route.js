@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
-import { checkRateLimit, getClientIp, hashDailyVisitor, isJsonContentType } from "@/lib/security";
+import { checkDistributedRateLimit, getClientIp, hashDailyVisitor, isJsonContentType } from "@/lib/security";
 
 const reportSchema = z.object({
     shortLink: z.string().trim().max(64).optional().nullable(),
@@ -19,7 +19,7 @@ export async function POST(request) {
     }
 
     const ip = getClientIp(request.headers);
-    const rate = checkRateLimit(`report:post:${ip}`, { limit: 5, windowMs: 10 * 60_000 });
+    const rate = await checkDistributedRateLimit(`report:post:${ip}`, { limit: 5, windowMs: 10 * 60_000 });
     if (!rate.allowed) {
         return NextResponse.json(
             { code: "RATE_LIMITED", message: "Too many reports submitted recently. Please try again later." },

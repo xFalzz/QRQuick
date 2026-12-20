@@ -1,6 +1,9 @@
 import { Darker_Grotesque, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import JsonLd from "@/components/JsonLd";
 import { LanguageProvider } from "@/components/LanguageProvider";
+import { PwaRegistrar } from "@/components/PwaManager";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import SkipLink from "@/components/SkipLink";
@@ -133,7 +136,14 @@ export default function RootLayout({ children }) {
                         {children}
                     </main>
                     <SiteFooter />
+                    <PwaRegistrar />
                 </LanguageProvider>
+                {process.env.VERCEL === "1" ? (
+                    <>
+                        <Analytics />
+                        <SpeedInsights />
+                    </>
+                ) : null}
             </body>
         </html>
     );

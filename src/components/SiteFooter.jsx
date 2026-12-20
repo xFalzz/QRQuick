@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Globe, Mail } from "lucide-react";
 import BrandLogo from "./BrandLogo";
+import { PwaInstallButton } from "./PwaManager";
 import { useLang } from "./LanguageProvider";
 
 export default function SiteFooter() {
@@ -27,7 +28,7 @@ export default function SiteFooter() {
                                 "Studio QR Code siap cetak, pemendek link cerdas, dan QRQuick AI dengan prinsip Optical Print Proof tanpa jebakan.",
                             )}
                         </p>
-                        <div className="flex items-center gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
                             <a
                                 href="https://www.linkedin.com/in/qrquick-cooperation/"
                                 target="_blank"
@@ -44,6 +45,7 @@ export default function SiteFooter() {
                             >
                                 <Mail className="h-5 w-5" aria-hidden="true" />
                             </a>
+                            <PwaInstallButton />
                         </div>
                     </div>
 
@@ -60,6 +62,7 @@ export default function SiteFooter() {
                                 <li><Link href="/track" className="inline-flex min-h-11 items-center hover:text-[var(--brand-accent)] sm:min-h-9">{t.nav.track}</Link></li>
                                 <li><Link href="/bulk" className="inline-flex min-h-11 items-center hover:text-[var(--brand-accent)] sm:min-h-9">{pick("Bulk CSV Generator", "Generator CSV Massal")}</Link></li>
                                 <li><Link href="/qris" className="inline-flex min-h-11 items-center hover:text-[var(--brand-accent)] sm:min-h-9">{pick("QRIS Standee Maker", "Pembuat Standee QRIS")}</Link></li>
+                                <li><Link href="/bio" className="inline-flex min-h-11 items-center hover:text-[var(--brand-accent)] sm:min-h-9">{pick("Bio & Digital Menu", "Bio & Menu Digital")}</Link></li>
                                 <li><Link href="/ai" className="inline-flex min-h-11 items-center hover:text-[var(--brand-accent)] sm:min-h-9">{t.nav.ai}</Link></li>
                             </ul>
                         </div>
@@ -75,7 +78,7 @@ export default function SiteFooter() {
                                 <li><Link href="/tools/vcard-qr" className="inline-flex min-h-11 items-center hover:text-[var(--brand-accent)] sm:min-h-9">{pick("vCard Contact QR", "QR Kontak vCard")}</Link></li>
                                 <li><Link href="/tools/url-shortener" className="inline-flex min-h-11 items-center hover:text-[var(--brand-accent)] sm:min-h-9">{pick("Smart URL Shortener", "Pemendek URL Cerdas")}</Link></li>
                                 <li><Link href="/use-cases" className="inline-flex min-h-11 items-center hover:text-[var(--brand-accent)] sm:min-h-9">{t.nav.useCases}</Link></li>
-                                <li><Link href="/developers" className="inline-flex min-h-11 items-center hover:text-[var(--brand-accent)] sm:min-h-9">{t.nav.developers} &amp; API</Link></li>
+                                <li><Link href="/developers" className="inline-flex min-h-11 items-center hover:text-[var(--brand-accent)] sm:min-h-9">{pick("Developers & MCP API", "Developer & API MCP")}</Link></li>
                             </ul>
                         </div>
 

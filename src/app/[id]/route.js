@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { getPrisma, isDatabaseConfigured } from "@/lib/prisma";
 import {
-    checkRateLimit,
+    checkDistributedRateLimit,
     getClientIp,
     hashDailyVisitor,
     parseUserAgent,
@@ -490,7 +490,7 @@ export async function POST(request, context) {
     }
 
     const ip = getClientIp(request.headers);
-    const rate = checkRateLimit(`unlock:${id}:${ip}`, { limit: 10, windowMs: 5 * 60_000 });
+    const rate = await checkDistributedRateLimit(`unlock:${id}:${ip}`, { limit: 10, windowMs: 5 * 60_000 });
     if (!rate.allowed) {
         return renderStatusHtml({
             status: 429,

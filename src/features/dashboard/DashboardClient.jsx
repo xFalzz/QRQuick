@@ -6,24 +6,31 @@ import { useRouter } from "next/navigation";
 import {
     BarChart3,
     Check,
+    CheckCircle2,
     CloudUpload,
     Copy,
     CreditCard,
     ExternalLink,
+    Folder,
+    KeyRound,
     Link2,
     Lock,
     LogOut,
+    Mail,
     Pause,
     Play,
     Plus,
     QrCode,
     RefreshCw,
     Search,
+    ShieldAlert,
     ShieldCheck,
     Smartphone,
     Sparkles,
     Trash2,
     User,
+    Users,
+    UtensilsCrossed,
     X,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
@@ -36,6 +43,8 @@ import {
 } from "@/features/qr-studio/history-store";
 import { safeReadJson } from "@/lib/utils";
 import PlanUpgradeCard from "@/features/billing/PlanUpgradeCard";
+import TeamWorkspacesPanel from "@/features/dashboard/TeamWorkspacesPanel";
+import ApiKeysMcpPanel from "@/features/dashboard/ApiKeysMcpPanel";
 
 const EMPTY_HISTORY = [];
 
@@ -46,22 +55,34 @@ export default function DashboardClient({ initialUser }) {
     const [activeTab, setActiveTab] = useState("links");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [userInfo, setUserInfo] = useState(initialUser);
     const [stats, setStats] = useState({ totalLinks: 0, activeLinks: 0, totalClicks: 0, protectedLinks: 0 });
     const [links, setLinks] = useState([]);
     const [waitlist, setWaitlist] = useState([]);
+    const [workspaces, setWorkspaces] = useState([]);
+    const [folders, setFolders] = useState([]);
+    const [apiKeys, setApiKeys] = useState([]);
+    const [bioPages, setBioPages] = useState([]);
+
+    const [activeWorkspaceId, setActiveWorkspaceId] = useState("");
+    const [activeWorkspaceRole, setActiveWorkspaceRole] = useState(null);
+    const [activeFolderId, setActiveFolderId] = useState("");
     const [searchQuery, setSearchQuery] = useState("");
     const [copiedCode, setCopiedCode] = useState("");
     const [confirmDeleteCode, setConfirmDeleteCode] = useState("");
     const [busyCode, setBusyCode] = useState("");
     const [claiming, setClaiming] = useState(false);
+    const [sendingVerify, setSendingVerify] = useState(false);
     const [signingOut, setSigningOut] = useState(false);
     const [toast, setToast] = useState(null);
 
     const copyTimerRef = useRef(null);
     const tabRefs = useRef({});
-    const tabIds = ["links", "billing", "account"];
+    const tabIds = ["links", "team", "keys", "bio", "billing", "account"];
 
     const localHistory = useSyncExternalStore(subscribeHistory, loadHistory, () => EMPTY_HISTORY);
+
+    const canMutateScope = !activeWorkspaceId || activeWorkspaceRole === "ADMIN" || activeWorkspaceRole === "EDITOR";
 
     const handleTabKeyDown = (event, currentIndex) => {
         let nextIndex = null;
@@ -84,7 +105,7 @@ export default function DashboardClient({ initialUser }) {
 
     useEffect(() => {
         if (!toast) return;
-        const timer = setTimeout(() => setToast(null), 4000);
+        const timer = setTimeout(() => setToast(null), 4500);
         return () => clearTimeout(timer);
     }, [toast]);
 
@@ -94,35 +115,54 @@ export default function DashboardClient({ initialUser }) {
         };
     }, []);
 
-    const fetchDashboard = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const res = await fetch("/api/dashboard/links", {
-                signal: AbortSignal.timeout(10_000),
-            });
-            const data = await safeReadJson(res);
-            if (res.status === 401) {
-                router.push("/login?next=/dashboard");
-                return;
+    const fetchDashboard = useCallback(
+        async (wsOverride = activeWorkspaceId, folderOverride = activeFolderId) => {
+            setLoading(true);
+            setError(null);
+            try {
+                const params = new URLSearchParams();
+                if (wsOverride) params.set("workspaceId", wsOverride);
+                if (folderOverride) params.set("folderId", folderOverride);
+                const query = params.toString() ? `?${params.toString()}` : "";
+
+                const res = await fetch(`/api/dashboard/links${query}`, {
+                    signal: AbortSignal.timeout(10_000),
+                });
+                const data = await safeReadJson(res);
+                if (res.status === 401) {
+                    router.push("/login?next=/dashboard");
+                    return;
+                }
+                if (!res.ok || !data?.stats) {
+                    setError(data?.message || pick("Could not load dashboard links.", "Gagal memuat daftar link dashboard."));
+                    return;
+                }
+                if (data.user) setUserInfo(data.user);
+                setStats(data.stats);
+                setLinks(data.links || []);
+                setWaitlist(data.waitlist || []);
+                setWorkspaces(data.workspaces || []);
+                setFolders(data.folders || []);
+                setApiKeys(data.apiKeys || []);
+                setBioPages(data.bioPages || []);
+                setActiveWorkspaceRole(data.activeWorkspaceRole || null);
+            } catch {
+                setError(pick("Network error loading dashboard.", "Kesalahan jaringan saat memuat dashboard."));
+            } finally {
+                setLoading(false);
             }
-            if (!res.ok || !data?.stats) {
-                setError(data?.message || pick("Could not load dashboard links.", "Gagal memuat daftar link dashboard."));
-                return;
-            }
-            setStats(data.stats);
-            setLinks(data.links || []);
-            setWaitlist(data.waitlist || []);
-        } catch {
-            setError(pick("Network error loading dashboard.", "Kesalahan jaringan saat memuat dashboard."));
-        } finally {
-            setLoading(false);
-        }
-    }, [pick, router]);
+        },
+        [activeFolderId, activeWorkspaceId, pick, router],
+    );
 
     useEffect(() => {
         let active = true;
-        fetch("/api/dashboard/links", { signal: AbortSignal.timeout(10_000) })
+        const params = new URLSearchParams();
+        if (activeWorkspaceId) params.set("workspaceId", activeWorkspaceId);
+        if (activeFolderId) params.set("folderId", activeFolderId);
+        const query = params.toString() ? `?${params.toString()}` : "";
+
+        fetch(`/api/dashboard/links${query}`, { signal: AbortSignal.timeout(10_000) })
             .then(async (res) => {
                 const data = await safeReadJson(res);
                 if (!active) return;
@@ -135,9 +175,16 @@ export default function DashboardClient({ initialUser }) {
                     setLoading(false);
                     return;
                 }
+                setError(null);
+                if (data.user) setUserInfo(data.user);
                 setStats(data.stats);
                 setLinks(data.links || []);
                 setWaitlist(data.waitlist || []);
+                setWorkspaces(data.workspaces || []);
+                setFolders(data.folders || []);
+                setApiKeys(data.apiKeys || []);
+                setBioPages(data.bioPages || []);
+                setActiveWorkspaceRole(data.activeWorkspaceRole || null);
                 setLoading(false);
             })
             .catch(() => {
@@ -148,20 +195,26 @@ export default function DashboardClient({ initialUser }) {
         return () => {
             active = false;
         };
-    }, [pick, router]);
+    }, [activeWorkspaceId, activeFolderId, pick, router]);
 
-    // Identify local browser dynamic links not yet inside user's cloud account
+    const handleSelectWorkspace = (nextWsId) => {
+        setActiveWorkspaceId(nextWsId);
+        setActiveFolderId("");
+    };
+
     const syncedSlugSet = useMemo(() => new Set(links.map((l) => l.shortLink)), [links]);
     const claimableLocalLinks = useMemo(
         () =>
-            localHistory.filter(
-                (item) =>
-                    item.mode === "dynamic" &&
-                    item.shortLink &&
-                    item.editToken &&
-                    !syncedSlugSet.has(item.shortLink),
-            ),
-        [localHistory, syncedSlugSet],
+            activeWorkspaceId
+                ? []
+                : localHistory.filter(
+                      (item) =>
+                          item.mode === "dynamic" &&
+                          item.shortLink &&
+                          item.editToken &&
+                          !syncedSlugSet.has(item.shortLink),
+                  ),
+        [activeWorkspaceId, localHistory, syncedSlugSet],
     );
 
     const filteredLinks = useMemo(() => {
@@ -254,6 +307,29 @@ export default function DashboardClient({ initialUser }) {
         }
     };
 
+    const handleAssignFolder = async (shortLink, nextFolderId) => {
+        setBusyCode(shortLink);
+        try {
+            const res = await fetch(`/api/links/${encodeURIComponent(shortLink)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ folderId: nextFolderId || null }),
+                signal: AbortSignal.timeout(10_000),
+            });
+            const data = await safeReadJson(res);
+            if (!res.ok) {
+                notify("error", data?.message || pick("Could not assign folder.", "Gagal memindahkan ke folder."));
+                return;
+            }
+            notify("success", pick("Folder updated.", "Folder diperbarui."));
+            await fetchDashboard();
+        } catch {
+            notify("error", pick("Network error assigning folder.", "Kesalahan jaringan saat mengatur folder."));
+        } finally {
+            setBusyCode("");
+        }
+    };
+
     const handleDelete = async (shortLink) => {
         setBusyCode(shortLink);
         try {
@@ -266,7 +342,6 @@ export default function DashboardClient({ initialUser }) {
                 notify("error", data?.message || pick("Failed to delete link.", "Gagal menghapus link."));
                 return;
             }
-            // Also purge from browser history so deleted links never spawn a stale claim banner
             removeHistoryEntry(shortLink);
             setConfirmDeleteCode("");
             notify("success", pick("Link deleted permanently.", "Link berhasil dihapus permanen."));
@@ -290,6 +365,33 @@ export default function DashboardClient({ initialUser }) {
         }
     };
 
+    const handleSendVerification = async () => {
+        setSendingVerify(true);
+        try {
+            const res = await authClient.sendVerificationEmail({
+                email: userInfo.email,
+                callbackURL: "/dashboard",
+            });
+            if (res?.error) {
+                notify("error", res.error.message || pick("Could not send verification email.", "Gagal mengirim email verifikasi."));
+                return;
+            }
+            notify(
+                "success",
+                userInfo.emailDeliveryConfigured
+                    ? pick("Verification email sent! Check your inbox.", "Email verifikasi terkirim! Periksa kotak masuk Anda.")
+                    : pick(
+                          "Verification token generated. Add RESEND_API_KEY in Vercel to send emails automatically.",
+                          "Token verifikasi dibuat. Tambahkan RESEND_API_KEY di Vercel agar email terkirim otomatis.",
+                      ),
+            );
+        } catch {
+            notify("error", pick("Could not trigger email verification.", "Gagal memproses verifikasi email."));
+        } finally {
+            setSendingVerify(false);
+        }
+    };
+
     const handleSignOut = async () => {
         setSigningOut(true);
         try {
@@ -303,11 +405,14 @@ export default function DashboardClient({ initialUser }) {
         }
     };
 
-    const planName = initialUser.plan || "free";
+    const planName = userInfo.plan || "free";
     const tabs = [
-        { id: "links", label: pick(`Synced Links (${stats.totalLinks})`, `Link Tersinkron (${stats.totalLinks})`), icon: QrCode },
-        { id: "billing", label: pick("Plans & Billing", "Paket & Pembayaran"), icon: CreditCard },
-        { id: "account", label: pick("Account & Security", "Akun & Keamanan"), icon: User },
+        { id: "links", label: pick(`Links (${stats.totalLinks})`, `Link (${stats.totalLinks})`), icon: QrCode },
+        { id: "team", label: pick("Team & Folders", "Tim & Folder"), icon: Users },
+        { id: "keys", label: pick("API Keys & MCP", "API Key & MCP"), icon: KeyRound },
+        { id: "bio", label: pick(`Bio & Menus (${bioPages.length})`, `Bio & Menu (${bioPages.length})`), icon: UtensilsCrossed },
+        { id: "billing", label: pick("Plans", "Paket"), icon: CreditCard },
+        { id: "account", label: pick("Account", "Akun"), icon: User },
     ];
 
     return (
@@ -344,11 +449,20 @@ export default function DashboardClient({ initialUser }) {
                         <span className="inline-flex rounded-md bg-[var(--status-good-bg)] px-2.5 py-1 font-mono text-xs font-semibold uppercase text-[var(--status-good)]">
                             {pick(`${planName} plan`, `paket ${planName}`)}
                         </span>
+                        {userInfo.isAdmin ? (
+                            <Link
+                                href="/admin/moderation"
+                                className="inline-flex items-center gap-1 rounded-md bg-[var(--status-danger-bg)] px-2.5 py-1 font-mono text-xs font-bold text-[var(--status-danger)] hover:underline"
+                            >
+                                <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                                {pick("Admin Moderation", "Moderasi Admin")}
+                            </Link>
+                        ) : null}
                     </div>
                     <h1 className="mt-2 break-words font-[family-name:var(--font-display)] text-[1.9rem] leading-[1.08] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-4xl lg:text-5xl">
-                        {pick(`Welcome, ${initialUser.name}`, `Selamat datang, ${initialUser.name}`)}
+                        {pick(`Welcome, ${userInfo.name}`, `Selamat datang, ${userInfo.name}`)}
                     </h1>
-                    <p className="mt-1 break-all text-sm text-[var(--ink-secondary)]">{initialUser.email}</p>
+                    <p className="mt-1 break-all text-sm text-[var(--ink-secondary)]">{userInfo.email}</p>
                 </div>
 
                 <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
@@ -360,27 +474,59 @@ export default function DashboardClient({ initialUser }) {
                         {pick("New QR Code", "Buat QR Baru")}
                     </Link>
                     <Link
-                        href="/shorten"
+                        href="/bio"
                         className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] sm:px-4"
                     >
-                        <Link2 className="h-4 w-4" aria-hidden="true" />
-                        {pick("Shorten Link", "Perpendek Link")}
+                        <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
+                        {pick("Bio / Menu", "Bio / Menu")}
                     </Link>
                     <Link
                         href="/ai"
                         className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--brand-accent)] hover:bg-[var(--bg-subtle)] sm:px-4"
                     >
                         <Sparkles className="h-4 w-4" aria-hidden="true" />
-                        {pick("QRQuick AI", "QRQuick AI")}
+                        QRQuick AI
                     </Link>
                 </div>
             </div>
+
+            {/* Active Workspace Switcher Bar */}
+            {workspaces.length > 0 ? (
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3">
+                    <div className="flex items-center gap-2 text-xs">
+                        <Users className="h-4 w-4 text-[var(--brand-accent)]" aria-hidden="true" />
+                        <label htmlFor="dash-workspace-select" className="font-semibold text-[var(--ink-primary)]">
+                            {pick("Active Scope:", "Cakupan Aktif:")}
+                        </label>
+                    </div>
+                    <div className="flex flex-1 flex-wrap items-center gap-2 sm:flex-initial">
+                        <select
+                            id="dash-workspace-select"
+                            value={activeWorkspaceId}
+                            onChange={(e) => handleSelectWorkspace(e.target.value)}
+                            className="qr-input min-h-10 py-1.5 text-xs font-semibold sm:w-64"
+                        >
+                            <option value="">{pick("Personal Account", "Akun Pribadi")}</option>
+                            {workspaces.map((ws) => (
+                                <option key={ws.id} value={ws.id}>
+                                    {ws.name} ({ws.role})
+                                </option>
+                            ))}
+                        </select>
+                        {activeWorkspaceRole ? (
+                            <span className="rounded bg-[var(--brand-tint)] px-2.5 py-1 font-mono text-[11px] font-bold text-[var(--brand-accent)]">
+                                {activeWorkspaceRole}
+                            </span>
+                        ) : null}
+                    </div>
+                </div>
+            ) : null}
 
             {/* Dashboard Navigation Tabs (WAI-ARIA Roving Tabindex) */}
             <div
                 role="tablist"
                 aria-label={pick("Dashboard sections", "Bagian dashboard")}
-                className="mt-6 grid w-full grid-cols-1 gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 sm:mt-7 sm:inline-flex sm:w-auto sm:flex-wrap"
+                className="mt-5 grid w-full grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 sm:mt-6 sm:flex sm:w-auto sm:flex-wrap"
             >
                 {tabs.map((tab, index) => {
                     const Icon = tab.icon;
@@ -399,14 +545,14 @@ export default function DashboardClient({ initialUser }) {
                             tabIndex={selected ? 0 : -1}
                             onKeyDown={(e) => handleTabKeyDown(e, index)}
                             onClick={() => setActiveTab(tab.id)}
-                            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors sm:justify-start ${
+                            className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors sm:justify-start sm:px-3.5 sm:text-sm ${
                                 selected
                                     ? "bg-[var(--brand-solid)] text-white"
                                     : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
                             }`}
                         >
                             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>{tab.label}</span>
+                            <span className="truncate">{tab.label}</span>
                         </button>
                     );
                 })}
@@ -414,12 +560,7 @@ export default function DashboardClient({ initialUser }) {
 
             {/* Tab 1: Cloud-Synced Links */}
             {activeTab === "links" ? (
-                <div
-                    id="dash-panel-links"
-                    role="tabpanel"
-                    aria-labelledby="dash-tab-links"
-                    className="mt-6 space-y-6"
-                >
+                <div id="dash-panel-links" role="tabpanel" aria-labelledby="dash-tab-links" className="mt-6 space-y-6">
                     {/* KPI Row */}
                     <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4">
@@ -441,21 +582,45 @@ export default function DashboardClient({ initialUser }) {
                             </p>
                         </div>
                         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4">
-                            <p className="text-xs font-medium text-[var(--ink-secondary)]">{pick("Current Plan", "Paket Saat Ini")}</p>
-                            <div className="mt-1 flex flex-wrap items-baseline justify-between gap-1.5">
-                                <p className="font-mono text-xl font-bold uppercase text-[var(--ink-primary)] sm:text-2xl">
-                                    {planName}
-                                </p>
-                                <button
-                                    type="button"
-                                    onClick={() => setActiveTab("billing")}
-                                    className="text-xs font-semibold text-[var(--brand-accent)] hover:underline"
-                                >
-                                    {pick("Upgrade info", "Info Pro")}
-                                </button>
-                            </div>
+                            <p className="text-xs font-medium text-[var(--ink-secondary)]">{pick("Bio / Menu Views", "Tampilan Bio / Menu")}</p>
+                            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--ink-primary)] sm:text-3xl">
+                                {bioPages.reduce((sum, p) => sum + Number(p.views || 0), 0)}
+                            </p>
                         </div>
                     </div>
+
+                    {/* Campaign Folder Filter Pills */}
+                    {folders.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setActiveFolderId("")}
+                                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                                    !activeFolderId
+                                        ? "border-[var(--brand-solid)] bg-[var(--brand-tint)] text-[var(--brand-accent)]"
+                                        : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]"
+                                }`}
+                            >
+                                <Folder className="h-3.5 w-3.5" aria-hidden="true" />
+                                {pick("All Folders", "Semua Folder")}
+                            </button>
+                            {folders.map((folder) => (
+                                <button
+                                    key={folder.id}
+                                    type="button"
+                                    onClick={() => setActiveFolderId(folder.id)}
+                                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                                        activeFolderId === folder.id
+                                            ? "border-[var(--brand-solid)] bg-[var(--brand-tint)] text-[var(--brand-accent)]"
+                                            : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)]"
+                                    }`}
+                                >
+                                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: folder.color }} />
+                                    {folder.name} ({folder.linkCount})
+                                </button>
+                            ))}
+                        </div>
+                    ) : null}
 
                     {/* Claim Local Browser Links Banner */}
                     {claimableLocalLinks.length > 0 ? (
@@ -512,7 +677,7 @@ export default function DashboardClient({ initialUser }) {
                         <button
                             type="button"
                             disabled={loading}
-                            onClick={fetchDashboard}
+                            onClick={() => fetchDashboard()}
                             className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
                         >
                             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
@@ -548,8 +713,8 @@ export default function DashboardClient({ initialUser }) {
                             </h2>
                             <p className="mt-1 text-sm text-[var(--ink-secondary)]">
                                 {pick(
-                                    "Any dynamic QR code or short link you create while signed in automatically appears here.",
-                                    "Setiap QR dinamis atau short link yang Anda buat saat login otomatis muncul di sini.",
+                                    "Any dynamic QR code, short link, or dynamic bulk batch you create while signed in automatically appears here.",
+                                    "Setiap QR dinamis, short link, atau batch dinamis yang Anda buat saat login otomatis muncul di sini.",
                                 )}
                             </p>
                             <div className="mt-5 flex flex-wrap justify-center gap-3">
@@ -558,14 +723,14 @@ export default function DashboardClient({ initialUser }) {
                                     className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)]"
                                 >
                                     <Link2 className="h-4 w-4" aria-hidden="true" />
-                                    {pick("Create Your First Short Link", "Buat Short Link Pertama")}
+                                    {pick("Create Short Link", "Buat Short Link")}
                                 </Link>
                                 <Link
-                                    href="/studio?mode=dynamic"
+                                    href="/bulk"
                                     className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-strong)] px-4 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
                                 >
                                     <QrCode className="h-4 w-4" aria-hidden="true" />
-                                    {pick("Open Dynamic QR Studio", "Buka QR Studio Dinamis")}
+                                    {pick("Open Bulk Dynamic QR", "Buka QR Massal Dinamis")}
                                 </Link>
                             </div>
                         </div>
@@ -597,6 +762,15 @@ export default function DashboardClient({ initialUser }) {
                                                 >
                                                     {item.isActive ? pick("Active", "Aktif") : pick("Paused", "Dijeda")}
                                                 </span>
+                                                {item.folder ? (
+                                                    <span className="inline-flex items-center gap-1 rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-semibold text-[var(--ink-primary)]">
+                                                        <span
+                                                            className="h-2 w-2 rounded-full"
+                                                            style={{ backgroundColor: item.folder.color }}
+                                                        />
+                                                        {item.folder.name}
+                                                    </span>
+                                                ) : null}
                                                 {item.label ? (
                                                     <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--ink-secondary)]">
                                                         {item.label}
@@ -627,6 +801,23 @@ export default function DashboardClient({ initialUser }) {
                                         </div>
 
                                         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                                            {folders.length > 0 && canMutateScope ? (
+                                                <select
+                                                    aria-label={pick(`Folder for /${item.shortLink}`, `Folder untuk /${item.shortLink}`)}
+                                                    disabled={busyCode === item.shortLink}
+                                                    value={item.folderId || ""}
+                                                    onChange={(e) => handleAssignFolder(item.shortLink, e.target.value)}
+                                                    className="col-span-2 min-h-11 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--ink-primary)] sm:col-span-1"
+                                                >
+                                                    <option value="">{pick("No folder", "Tanpa folder")}</option>
+                                                    {folders.map((f) => (
+                                                        <option key={f.id} value={f.id}>
+                                                            {f.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            ) : null}
+
                                             <button
                                                 type="button"
                                                 onClick={() => handleCopyShortUrl(item.shortLink)}
@@ -645,57 +836,61 @@ export default function DashboardClient({ initialUser }) {
                                                 className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--brand-solid)] hover:text-[var(--brand-accent)]"
                                             >
                                                 <BarChart3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                                <span className="truncate">{pick("Analytics & Edit", "Analitik & Edit")}</span>
+                                                <span className="truncate">{pick("Analytics", "Analitik")}</span>
                                             </Link>
 
-                                            <button
-                                                type="button"
-                                                disabled={busyCode === item.shortLink}
-                                                onClick={() => handleToggleActive(item)}
-                                                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)] disabled:opacity-45"
-                                            >
-                                                {item.isActive ? (
-                                                    <>
-                                                        <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                                                        {pick("Pause", "Jeda")}
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                                                        {pick("Resume", "Aktifkan")}
-                                                    </>
-                                                )}
-                                            </button>
-
-                                            {confirmDeleteCode === item.shortLink ? (
-                                                <div className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--status-danger)] bg-[var(--status-danger-bg)] px-2.5 py-1 sm:col-span-1">
+                                            {canMutateScope ? (
+                                                <>
                                                     <button
                                                         type="button"
                                                         disabled={busyCode === item.shortLink}
-                                                        onClick={() => handleDelete(item.shortLink)}
-                                                        className="inline-flex min-h-10 items-center rounded bg-[var(--status-danger-solid)] px-3 text-xs font-semibold text-white hover:bg-[var(--status-danger-solid-hover)] disabled:opacity-45"
+                                                        onClick={() => handleToggleActive(item)}
+                                                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--border-strong)] disabled:opacity-45"
                                                     >
-                                                        {pick("Confirm", "Yakin Hapus")}
+                                                        {item.isActive ? (
+                                                            <>
+                                                                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                                                                {pick("Pause", "Jeda")}
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                                                                {pick("Resume", "Aktifkan")}
+                                                            </>
+                                                        )}
                                                     </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setConfirmDeleteCode("")}
-                                                        className="inline-flex min-h-10 items-center rounded px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
-                                                    >
-                                                        {pick("Cancel", "Batal")}
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    aria-label={pick(`Delete /${item.shortLink}`, `Hapus /${item.shortLink}`)}
-                                                    onClick={() => setConfirmDeleteCode(item.shortLink)}
-                                                    className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] text-xs font-semibold text-[var(--ink-secondary)] hover:border-[var(--status-danger)] hover:text-[var(--status-danger)] sm:w-11"
-                                                >
-                                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                                    <span className="sm:hidden">{pick("Delete", "Hapus")}</span>
-                                                </button>
-                                            )}
+
+                                                    {confirmDeleteCode === item.shortLink ? (
+                                                        <div className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--status-danger)] bg-[var(--status-danger-bg)] px-2.5 py-1 sm:col-span-1">
+                                                            <button
+                                                                type="button"
+                                                                disabled={busyCode === item.shortLink}
+                                                                onClick={() => handleDelete(item.shortLink)}
+                                                                className="inline-flex min-h-10 items-center rounded bg-[var(--status-danger-solid)] px-3 text-xs font-semibold text-white hover:bg-[var(--status-danger-solid-hover)] disabled:opacity-45"
+                                                            >
+                                                                {pick("Confirm", "Yakin Hapus")}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setConfirmDeleteCode("")}
+                                                                className="inline-flex min-h-10 items-center rounded px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                                                            >
+                                                                {pick("Cancel", "Batal")}
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            aria-label={pick(`Delete /${item.shortLink}`, `Hapus /${item.shortLink}`)}
+                                                            onClick={() => setConfirmDeleteCode(item.shortLink)}
+                                                            className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-hairline)] text-xs font-semibold text-[var(--ink-secondary)] hover:border-[var(--status-danger)] hover:text-[var(--status-danger)] sm:w-11"
+                                                        >
+                                                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                                            <span className="sm:hidden">{pick("Delete", "Hapus")}</span>
+                                                        </button>
+                                                    )}
+                                                </>
+                                            ) : null}
                                         </div>
                                     </div>
                                 </article>
@@ -705,16 +900,115 @@ export default function DashboardClient({ initialUser }) {
                 </div>
             ) : null}
 
-            {/* Tab 2: Plans & Billing (Explicit Payment Unavailable Notice + Waitlist) */}
+            {/* Tab 2: Team Workspaces & Campaign Folders */}
+            {activeTab === "team" ? (
+                <div id="dash-panel-team" role="tabpanel" aria-labelledby="dash-tab-team" className="mt-6">
+                    <TeamWorkspacesPanel
+                        workspaces={workspaces}
+                        folders={folders}
+                        activeWorkspaceId={activeWorkspaceId}
+                        onSelectWorkspace={handleSelectWorkspace}
+                        onRefreshDashboard={fetchDashboard}
+                        onNotify={notify}
+                    />
+                </div>
+            ) : null}
+
+            {/* Tab 3: Scoped API Keys & Hosted MCP */}
+            {activeTab === "keys" ? (
+                <div id="dash-panel-keys" role="tabpanel" aria-labelledby="dash-tab-keys" className="mt-6">
+                    <ApiKeysMcpPanel
+                        apiKeys={apiKeys}
+                        workspaces={workspaces}
+                        onRefreshDashboard={() => fetchDashboard()}
+                        onNotify={notify}
+                    />
+                </div>
+            ) : null}
+
+            {/* Tab 4: Link-in-Bio & Digital Menus */}
+            {activeTab === "bio" ? (
+                <div id="dash-panel-bio" role="tabpanel" aria-labelledby="dash-tab-bio" className="mt-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+                        <div>
+                            <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
+                                {pick("Your Bio Hubs & Digital QR Menus", "Halaman Bio & Menu Digital QR Anda")}
+                            </h2>
+                            <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+                                {pick(
+                                    "Mobile micro-pages hosted at /u/your-handle with instant printable QR codes.",
+                                    "Halaman mikro seluler di /u/nama-anda lengkap dengan QR Code siap cetak otomatis.",
+                                )}
+                            </p>
+                        </div>
+                        <Link
+                            href="/bio"
+                            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)]"
+                        >
+                            <Plus className="h-4 w-4" aria-hidden="true" />
+                            {pick("Open Bio / Menu Builder", "Buka Pembuat Bio / Menu")}
+                        </Link>
+                    </div>
+
+                    {bioPages.length === 0 ? (
+                        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6 py-10 text-center">
+                            <UtensilsCrossed className="mx-auto h-9 w-9 text-[var(--ink-secondary)]" aria-hidden="true" />
+                            <p className="mt-3 text-sm font-bold text-[var(--ink-primary)]">
+                                {pick("No bio or digital menu pages yet", "Belum ada halaman bio atau menu digital")}
+                            </p>
+                            <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+                                {pick(
+                                    "Create a table menu for your cafe or a link-in-bio page in under a minute.",
+                                    "Buat menu meja kafe atau halaman link-in-bio dalam waktu kurang dari satu menit.",
+                                )}
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            {bioPages.map((p) => (
+                                <article
+                                    key={p.id}
+                                    className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="rounded bg-[var(--brand-tint)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-[var(--brand-accent)]">
+                                            {p.mode === "menu" ? pick("Menu", "Menu") : "Bio"}
+                                        </span>
+                                        <span className="font-mono text-xs text-[var(--ink-secondary)]">
+                                            {p.views} {pick("views", "dilihat")}
+                                        </span>
+                                    </div>
+                                    <h3 className="mt-2.5 truncate text-base font-bold text-[var(--ink-primary)]">{p.title}</h3>
+                                    <p className="mt-0.5 font-mono text-xs text-[var(--brand-accent)]">/u/{p.slug}</p>
+                                    <div className="mt-4 flex gap-2">
+                                        <a
+                                            href={`/u/${p.slug}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-solid)] px-3 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)]"
+                                        >
+                                            {pick("Open Live", "Buka Halaman")}
+                                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                                        </a>
+                                        <Link
+                                            href="/bio"
+                                            className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                                        >
+                                            {pick("Edit", "Edit")}
+                                        </Link>
+                                    </div>
+                                </article>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            ) : null}
+
+            {/* Tab 5: Plans & Billing (Honest Payment Unavailable Notice + Waitlist) */}
             {activeTab === "billing" ? (
-                <div
-                    id="dash-panel-billing"
-                    role="tabpanel"
-                    aria-labelledby="dash-tab-billing"
-                    className="mt-6"
-                >
+                <div id="dash-panel-billing" role="tabpanel" aria-labelledby="dash-tab-billing" className="mt-6">
                     <PlanUpgradeCard
-                        user={initialUser}
+                        user={userInfo}
                         existingWaitlist={waitlist}
                         onWaitlistJoined={(entry) => {
                             if (entry) {
@@ -729,7 +1023,7 @@ export default function DashboardClient({ initialUser }) {
                 </div>
             ) : null}
 
-            {/* Tab 3: Account & Security */}
+            {/* Tab 6: Account & Security */}
             {activeTab === "account" ? (
                 <div
                     id="dash-panel-account"
@@ -739,17 +1033,32 @@ export default function DashboardClient({ initialUser }) {
                 >
                     <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
                         <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
-                            {pick("Profile & Plan", "Profil & Paket")}
+                            {pick("Profile & Verification", "Profil & Verifikasi")}
                         </h2>
                         <dl className="mt-4 divide-y divide-[var(--border-hairline)] text-sm">
                             <div className="flex justify-between gap-3 py-2.5">
                                 <dt className="text-[var(--ink-secondary)]">{pick("Name", "Nama")}</dt>
-                                <dd className="font-semibold text-[var(--ink-primary)]">{initialUser.name}</dd>
+                                <dd className="font-semibold text-[var(--ink-primary)]">{userInfo.name}</dd>
                             </div>
                             <div className="flex justify-between gap-3 py-2.5">
                                 <dt className="text-[var(--ink-secondary)]">Email</dt>
                                 <dd className="break-all font-mono text-xs font-medium text-[var(--ink-primary)]">
-                                    {initialUser.email}
+                                    {userInfo.email}
+                                </dd>
+                            </div>
+                            <div className="flex justify-between gap-3 py-2.5">
+                                <dt className="text-[var(--ink-secondary)]">{pick("Email Status", "Status Email")}</dt>
+                                <dd>
+                                    {userInfo.emailVerified ? (
+                                        <span className="inline-flex items-center gap-1 rounded bg-[var(--status-good-bg)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--status-good)]">
+                                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                            {pick("Verified", "Terverifikasi")}
+                                        </span>
+                                    ) : (
+                                        <span className="inline-flex items-center gap-1 rounded bg-[var(--status-warn-bg)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--status-warn)]">
+                                            {pick("Unverified", "Belum Verifikasi")}
+                                        </span>
+                                    )}
                                 </dd>
                             </div>
                             <div className="flex justify-between gap-3 py-2.5">
@@ -764,38 +1073,75 @@ export default function DashboardClient({ initialUser }) {
                             </div>
                         </dl>
 
-                        <button
-                            type="button"
-                            disabled={signingOut}
-                            onClick={handleSignOut}
-                            className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--status-danger)] px-4 text-xs font-semibold text-[var(--status-danger)] hover:bg-[var(--status-danger-bg)] disabled:opacity-50"
-                        >
-                            {signingOut ? (
-                                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
-                            ) : (
-                                <LogOut className="h-4 w-4" aria-hidden="true" />
-                            )}
-                            {signingOut ? pick("Signing out...", "Keluar...") : pick("Sign Out", "Keluar Akun")}
-                        </button>
+                        <div className="mt-5 flex flex-wrap gap-2.5">
+                            {!userInfo.emailVerified ? (
+                                <button
+                                    type="button"
+                                    disabled={sendingVerify}
+                                    onClick={handleSendVerification}
+                                    className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--brand-solid)] px-4 text-xs font-semibold text-white hover:bg-[var(--brand-solid-hover)] disabled:opacity-50"
+                                >
+                                    {sendingVerify ? (
+                                        <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                    ) : (
+                                        <Mail className="h-4 w-4" aria-hidden="true" />
+                                    )}
+                                    {pick("Send Verification Email", "Kirim Email Verifikasi")}
+                                </button>
+                            ) : null}
+
+                            <Link
+                                href="/forgot-password"
+                                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border-strong)] px-4 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                            >
+                                <Lock className="h-4 w-4" aria-hidden="true" />
+                                {pick("Reset Password", "Reset Kata Sandi")}
+                            </Link>
+
+                            <button
+                                type="button"
+                                disabled={signingOut}
+                                onClick={handleSignOut}
+                                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--status-danger)] px-4 text-xs font-semibold text-[var(--status-danger)] hover:bg-[var(--status-danger-bg)] disabled:opacity-50"
+                            >
+                                {signingOut ? (
+                                    <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                ) : (
+                                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                                )}
+                                {signingOut ? pick("Signing out...", "Keluar...") : pick("Sign Out", "Keluar Akun")}
+                            </button>
+                        </div>
                     </div>
 
                     <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
                         <ShieldCheck className="h-6 w-6 text-[var(--status-good)]" aria-hidden="true" />
                         <h2 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--ink-primary)]">
-                            {pick("Storage & Security", "Penyimpanan & Keamanan")}
+                            {pick("Security, Quotas & Governance", "Keamanan, Kuota & Tata Kelola")}
                         </h2>
                         <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
                             {pick(
-                                "Your account, sessions, and synced dynamic links are stored inside QRQuick's Prisma Postgres database with HTTP-only session cookies, salted password hashing, and server-verified ownership checks on every edit or delete.",
-                                "Akun, sesi login, dan link dinamis Anda tersimpan di database Prisma Postgres QRQuick menggunakan cookie sesi HTTP-only, hashing sandi terenkripsi, dan verifikasi kepemilikan server pada setiap perubahan atau penghapusan.",
+                                "Your sessions, team workspaces, SHA-256 scoped API keys, distributed rate limits, and abuse audit logs run on Prisma Postgres with HTTP-only cookies and automated anti-phishing URL screening.",
+                                "Sesi login, workspace tim, API key SHA-256 ber-scope, rate limit terdistribusi, dan log audit moderasi berjalan di Prisma Postgres dengan cookie HTTP-only serta penyaringan URL anti-phishing otomatis.",
                             )}
                         </p>
-                        <Link
-                            href="/security"
-                            className="mt-4 inline-block text-sm font-semibold text-[var(--brand-accent)] hover:underline"
-                        >
-                            {pick("Read full Security Architecture ->", "Baca Arsitektur Keamanan Lengkap ->")}
-                        </Link>
+                        <div className="mt-4 flex flex-wrap items-center gap-4">
+                            <Link
+                                href="/security"
+                                className="text-sm font-semibold text-[var(--brand-accent)] hover:underline"
+                            >
+                                {pick("Security Architecture ->", "Arsitektur Keamanan ->")}
+                            </Link>
+                            {userInfo.isAdmin ? (
+                                <Link
+                                    href="/admin/moderation"
+                                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--status-danger)] hover:underline"
+                                >
+                                    <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                                    {pick("Open Admin Moderation ->", "Buka Moderasi Admin ->")}
+                                </Link>
+                            ) : null}
+                        </div>
                     </div>
                 </div>
             ) : null}

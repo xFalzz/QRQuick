@@ -16,13 +16,16 @@ const RESERVED_SLUGS = new Set([
     "developers",
     "docs",
     "favicon.ico",
+    "forgot-password",
     "health",
     "help",
     "history",
+    "invite",
     "llms.txt",
     "login",
     "logout",
     "manifest.json",
+    "offline",
     "opengraph-image",
     "p",
     "pricing",
@@ -33,6 +36,7 @@ const RESERVED_SLUGS = new Set([
     "qris",
     "register",
     "report",
+    "reset-password",
     "robots.txt",
     "scan",
     "security",
@@ -50,6 +54,7 @@ const RESERVED_SLUGS = new Set([
     "tools",
     "track",
     "tracking",
+    "u",
     "use-cases",
     "v",
     "_next",
@@ -61,7 +66,7 @@ const PRIVATE_OR_INTERNAL_HOST_RE =
 const SELF_HOSTS = new Set(["qrquicks.vercel.app", "www.qrquicks.vercel.app"]);
 
 const ALLOWED_NEXT_PATH_RE =
-    /^\/(dashboard|studio|shorten|track|bulk|qris|ai|pricing|developers|tools|use-cases|about|security|privacy|terms|report)(\/|$|\?)/;
+    /^\/(dashboard|studio|shorten|track|bulk|qris|ai|bio|admin|invite|pricing|developers|tools|use-cases|about|security|privacy|terms|report)(\/|$|\?)/;
 
 function msg(lang, en, id) {
     return lang === "id" ? id : en;

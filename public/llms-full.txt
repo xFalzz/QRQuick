@@ -30,40 +30,44 @@ QRQuick is a free, ad-free web platform for print-ready QR code creation, smart 
 - Full dynamic link management (destination URL, label, iOS/Android overrides, max clicks, expiration date, set/remove password, pause/resume, permanent delete) via owner account session or creator `X-Edit-Token`.
 
 ### 2.4 Bulk CSV-to-ZIP Generator (`/bulk`)
-- Processes up to 100 static QR codes per ZIP completely inside the browser.
+- **Static Offline Mode:** Processes up to 100 static QR codes per ZIP completely inside the browser.
+- **Dynamic Trackable Mode:** Authenticated accounts can batch-create up to 50 anti-phishing-screened dynamic short links via `POST /api/links/bulk`, assign them to a Team Workspace and Campaign Folder, and download the print QR ZIP + enriched `manifest.csv` (`short_code`, `short_url`, `destination_url`).
 - RFC 4180 CSV parser (handles quoted fields containing commas, UTF-8 BOM, header detection, and filename deduplication).
-- Exports PNG or SVG files along with a formula-safe `manifest.csv`.
 
 ### 2.5 QRIS Cashier Standee Maker (`/qris`)
 - Built for Indonesian merchants using official EMVCo QRIS codes.
 - Decodes uploaded QRIS images 100% locally in the browser (never transmitted to servers).
 - Validates TLV structure (rejecting duplicate tags), verifies EMVCo CRC-16/CCITT-FALSE checksums, re-encodes the exact raw payload byte-for-byte, and blocks A6/A5 PDF and 1400x1920 PNG export until a round-trip jsQR scan confirms 100% string equality.
 
-### 2.6 QRQuick AI Studio (`/ai`)
+### 2.6 Link-in-Bio & Digital QR Menu Builder (`/bio`, `/u/{slug}`)
+- Lightweight mobile micro-pages supporting both Link-in-Bio hubs and categorized Digital Menus with pricing badges and 5 curated themes (`print-proof`, `espresso`, `cobalt`, `forest`, `midnight`).
+- Every published `/u/{slug}` page automatically pairs with a downloadable 1024px PNG and vector SVG QR code, non-blocking view counter, and strict URL XSS/anti-phishing screening.
+
+### 2.7 QRQuick AI Studio (`/ai`)
 - **Access Requirement:** Requires a free signed-in QRQuick account (HTTP 401 enforced server-side on all AI execution endpoints).
 - **Zero BYOK:** Runs exclusively on QRQuick's isolated server pipeline with zero API keys exposed to browsers.
 - **Included Capabilities:**
   1. **QRQuick AI Vision (Photo-to-QR):** Extracts structured vCard, WiFi, or Event fields from photos with one-click handoff to QR Studio.
   2. **QRQuick AI Brand-DNA Styler:** Recommends high-contrast print-safe QR color palettes (server-enforced >= 4.5:1 contrast), module shapes, and CTA captions.
   3. **QRQuick AI Campaign & UTM Planner:** Drafts multi-channel aliases, UTM tags, and scan CTAs in draft-only mode (never mutates database automatically).
-- **Quotas & Protections:** 8 requests/minute and 40 requests/day per signed-in account, binary image magic-byte checks, prompt-injection delimiter fencing, Zod output validation, and zero conversation storage (`store: false`).
+- **Quotas & Protections:** PostgreSQL-backed distributed quotas (8 requests/minute and 40 requests/day per signed-in account persistent across serverless instances), binary image magic-byte checks, prompt-injection delimiter fencing, Zod output validation, and zero conversation storage (`store: false`).
 
-## 3. Accounts, Cloud Dashboard & Pricing (`/dashboard`, `/pricing`)
-- **Authentication:** Email/password accounts powered by Better Auth with HTTP-only cookies stored in Prisma Postgres.
-- **Cloud Sync:** Dynamic QR codes and short links created while signed in sync automatically across devices; guest links created in the same browser can be claimed into an account via verified `editToken` proof.
+## 3. Accounts, Teams, Cloud Dashboard & Pricing (`/dashboard`, `/pricing`)
+- **Authentication:** Email/password accounts with Forgot/Reset Password, Email Verification (Resend-ready), and optional 1-click Google OAuth powered by Better Auth with HTTP-only cookies stored in Prisma Postgres.
+- **Team Workspaces & RBAC:** Create shared workspaces with server-enforced `ADMIN`, `EDITOR`, and `VIEWER` roles, shareable invite links (`/invite/{token}`), and color-coded Campaign Folders.
+- **Installable PWA:** Includes Service Worker (`/sw.js`), offline fallback (`/offline`), and app manifest shortcuts while strictly bypassing private/auth/API routes from browser cache storage.
 - **Pricing Transparency:**
-  - **Free Forever ($0 / Rp0):** Active today for all live tools, cloud dashboard sync, and QRQuick AI (40 requests/day).
+  - **Free Forever ($0 / Rp0):** Active today for all live tools, cloud dashboard sync, team workspaces, API keys, MCP server, bio/menu pages, and QRQuick AI (40 requests/day).
   - **Pro (Est. $9/mo / Rp99.000) & Business (Est. $29/mo / Rp299.000):** Online payment checkout is not yet available; users can register for early-access launch notifications via the PostgreSQL-backed waitlist with zero charge.
 
-## 4. Security & Privacy Architecture (`/security`, `/privacy`)
-- Strict SSRF/XSS/open-redirect defenses blocking private IPv4/IPv6, CGNAT, loopback, metadata IPs, credentials in URLs, and self-redirect loops.
-- Password-protected, paused, expired, or maxed links redact destinations (`longLink: null`, `destinationRedacted: true`) from unauthenticated API queries.
-- Password-gate unlock uses CSP-safe `200 OK` HTML handoff (`form-action 'self'`, `Referrer-Policy: same-origin` on form, `no-referrer` on handoff) and per-IP brute-force rate limiting.
-- Privacy-preserving analytics hash visitor fingerprints with a daily rotating server salt and store zero raw IP addresses; aligned with GDPR and Indonesia UU PDP No. 27/2022.
+## 4. Security, Anti-Phishing & Observability (`/security`, `/privacy`, `/admin/moderation`)
+- Automated anti-phishing & anti-malware URL screening (raw IP blocking, IDN homograph checks, Indonesian `.apk` lure checks, brand-impersonation heuristics, plus optional Google Safe Browsing API v4 lookup) on all link creation, bulk, API v1, MCP, and Bio endpoints.
+- Internal Admin Moderation Console (`/admin/moderation`) with immutable `AuditLog` entries for resolving `/report` submissions and suspending/restoring flagged short links.
+- Atomic PostgreSQL distributed rate limiting (`RateLimitBucket`), Vercel Speed Insights, Vercel Analytics, Vercel Custom Metrics, structured server error telemetry, controlled Prisma migrations (`prisma migrate deploy`), and logical backup snapshots (`npm run db:backup`).
 
-## 5. REST API v1 Reference (`/developers`)
-- `POST /api/links` (`application/json`, 25 req/min): Create dynamic short link.
-- `GET /api/links/{shortCode}` (60 req/min): Query metadata and 30-day analytics.
-- `PATCH /api/links/{shortCode}` (`application/json`, 30 req/min): Update link settings (requires owner session or `X-Edit-Token`).
-- `DELETE /api/links/{shortCode}` (30 req/min): Delete link and scan records (requires owner session or `X-Edit-Token`).
-- `GET /api/health`: Check database connectivity and QRQuick AI availability.
+## 5. REST API v1 & Hosted MCP Server (`/developers`, `/api/mcp`)
+- **Scoped API Keys (`qrq_live_...`):** SHA-256 hashed keys with least-privilege scopes (`links:read`, `links:write`, `stats:read`, `mcp:use`) and 120 req/min rate limits managed in `/dashboard`.
+- `GET/POST /api/v1/links` & `GET/PATCH/DELETE /api/v1/links/{code}`: Authenticated REST v1 CRUD + analytics.
+- `POST /api/links/bulk`: Batch-create up to 50 screened dynamic links.
+- `POST /api/mcp`: Hosted Model Context Protocol (JSON-RPC 2.0 Streamable HTTP) exposing `create_short_link`, `list_links`, `get_link_stats`, `generate_qr_payload`, and `verify_qris_payload`.
+- `GET /api/health`: Live readiness probe with DB latency, distributed rate limit backend, and feature status.

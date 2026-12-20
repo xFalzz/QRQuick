@@ -1,6 +1,6 @@
 import { getCanonicalBaseUrl } from "@/lib/url-validation";
 
-const PRIVATE_PATHS = ["/api/", "/dashboard", "/login", "/register"];
+const PRIVATE_PATHS = ["/api/", "/dashboard", "/admin", "/login", "/register", "/forgot-password", "/reset-password", "/invite"];
 
 export default function robots() {
     const baseUrl = getCanonicalBaseUrl();

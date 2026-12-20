@@ -54,12 +54,13 @@ export default function JsonLd() {
                 },
                 featureList: [
                     "Permanent offline static QR codes for 14 payload types (URL, WiFi, vCard, WhatsApp, SMS, Email, Phone, Maps, Calendar Event, PDF, Google Drive, App Store, Image, Text)",
-                    "Smart URL Shortener with custom aliases, UTM campaign builder, password gate, atomic click limits, expiry dates, and iOS/Android OS routing",
+                    "Smart URL Shortener with custom aliases, UTM campaign builder, password gate, atomic click limits, expiry dates, iOS/Android OS routing, and automated anti-phishing screening",
                     "Print-ready Optical Print Proof export in 2048px PNG, vector SVG, WEBP, A6 Standee PDF, and A4 12-up Sticker Sheet PDF with live scannability check",
-                    "Bulk CSV-to-ZIP static QR batch generator (up to 100 codes locally in browser)",
+                    "Bulk CSV-to-ZIP static (100 offline) and dynamic trackable (50 cloud-synced) QR batch generator",
                     "EMVCo CRC-16/CCITT-FALSE verified QRIS cashier standee maker with byte-for-byte round-trip verification",
-                    "Account-protected QRQuick AI Studio for Photo-to-QR extraction, contrast-verified Brand-DNA styling, and multi-channel UTM campaign planning",
-                    "Real-time 14-day scan analytics, CSV export, live browser camera QR scanner, and Prisma Postgres cloud-synced dashboard",
+                    "Lightweight Link-in-Bio and Digital QR Menu builder hosted at /u/{slug} with automatic print QR codes and installable PWA support",
+                    "Account-protected QRQuick AI Studio with PostgreSQL-persistent daily quotas",
+                    "Team Workspaces with RBAC (ADMIN/EDITOR/VIEWER), Campaign Folders, SHA-256 Scoped API Keys, REST API v1, and Hosted MCP Server at /api/mcp",
                 ],
                 description:
                     "QRQuick is an ad-free, print-ready QR code studio, smart URL shortener, bulk CSV-to-ZIP generator, CRC-16 verified QRIS standee maker, and QRQuick AI campaign platform.",

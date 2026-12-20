@@ -8,6 +8,8 @@ const contentSecurityPolicy = [
     "img-src 'self' data: blob:",
     "font-src 'self' https://fonts.gstatic.com data:",
     "connect-src 'self'",
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "media-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
